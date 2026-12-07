@@ -220,17 +220,6 @@ Main 화면 우측 GrabState와 Log 사이에 **한 줄짜리 상태 표시줄**
 | `SensorLogEnable` | `true` | 검출 시 로그 기록 여부 |
 | `SensorTriggerDelay1~4` | `0` | 카메라별(0:Front 1:Rear 2:InSide 3:OutSide) 센서 ON 후 스캔 시작까지 지연(**ms**, 1000 = 1초). 0 = 지연 없음. `CamExposure1~4`와 동일한 관례 |
 | `SensorDelayTool` | `DEL1` | 지연에 사용할 IOToolbox 블록 이름 (DEL1~DEL4). 카메라마다 자기 보드의 블록을 쓰므로 공용 이름을 써도 충돌 없음 |
-| `SensorInvert1~4` | `false` | 카메라별 센서 입력 반전. 센서/릴레이 출력이 "평소 ON, 감지 시 OFF"일 때 `true` (아래 참고) |
-
-### 센서 입력 반전 (`SensorInvert1~4`)
-
-- **원칙은 결선으로 맞추는 것**입니다. 릴레이 **NO 접점**을 거쳐 `전원(+) → 접점 → D-Sub #3(IIN11+)`, `전원(−) → #12(IIN11−)`로 연결하면 평소 OFF, 감지 시 ON이 되어 반전이 필요 없습니다. **센서가 감지해도 입력이 전혀 바뀌지 않는 경우(항상 ON 또는 항상 OFF)는 반전으로 해결되지 않습니다** — 결선을 먼저 확인하세요.
-- 프로그램 시작 시 카메라마다 자기 보드의 `LineSelector`=센서 라인 → `LineInverter`=설정값을 **직접 써 넣습니다**(반전을 안 쓰는 카메라도 `false`로 명시하므로, eGrabber Studio에서 바꿔 둔 값이 남지 않음). eGrabber Studio에서 따로 설정·저장할 필요가 없습니다.
-- 보드가 `LineInverter`를 지원하지 않으면 트리거를 **하강 에지**(`LineInputToolActivation=FallingEdge`)로 받고, 화면 램프 표시만 소프트웨어로 뒤집습니다.
-- 시작 로그에 카메라당 한 줄 결과가 남습니다:
-  `Euresys[CAM2] 센서 입력 IIN11 (IF:1): 보드 LineInverter=true, 현재 OFF`
-  패널이 없는데 `현재 ON`이면 결선이나 반전 설정이 틀린 것입니다.
-- 적용 후 확인: ① 패널이 없을 때 램프 OFF, ② 패널이 **들어올 때** 램프 ON, ③ 촬상 이미지가 패널 **앞부분부터** 찍히는지. ③이 틀리면(뒤쪽부터 찍힘) 보드 반전이 트리거 경로에 적용되지 않는 것이므로 알려 주세요.
 
 ### 촬상 지연 (센서 ON → 스캔 시작)
 

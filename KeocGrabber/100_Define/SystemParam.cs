@@ -67,13 +67,6 @@ namespace KeocGrabber
         int sensorTriggerDelay3 = 0;
         int sensorTriggerDelay4 = 0;
 
-        // 센서 입력 반전(카메라별). 센서/릴레이 출력이 "평소 ON, 감지 시 OFF"인 경우 true.
-        // 가능하면 릴레이 NO 접점으로 결선해서 false로 쓰는 것이 원칙이다.
-        bool sensorInvert1 = false;
-        bool sensorInvert2 = false;
-        bool sensorInvert3 = false;
-        bool sensorInvert4 = false;
-
         int grabTimeout = 45000;
         int grabHeight = 32768;
 
@@ -207,26 +200,6 @@ namespace KeocGrabber
                 case 3: return sensorTriggerDelay4 * 1000;
             }
             return 0;
-        }
-
-        // 센서 입력 반전. 프로그램 시작 시 보드의 LineInverter로 설정하고, 지원하지 않는 보드면
-        // 트리거를 하강 에지로 받고 램프 표시도 반전한다(EuresysGrabber.fn_ApplySensorInvert).
-        public bool SensorInvert1 { get { return sensorInvert1; } set { sensorInvert1 = value; } }
-        public bool SensorInvert2 { get { return sensorInvert2; } set { sensorInvert2 = value; } }
-        public bool SensorInvert3 { get { return sensorInvert3; } set { sensorInvert3 = value; } }
-        public bool SensorInvert4 { get { return sensorInvert4; } set { sensorInvert4 = value; } }
-
-        /// <summary>카메라 인덱스(0-base)별 센서 입력 반전 여부</summary>
-        public bool fn_GetSensorInvert(int idx)
-        {
-            switch (idx)
-            {
-                case 0: return sensorInvert1;
-                case 1: return sensorInvert2;
-                case 2: return sensorInvert3;
-                case 3: return sensorInvert4;
-            }
-            return false;
         }
 
         // 사용할 IOToolbox 지연 블록 이름 (DEL1 ~ DEL4). 카메라마다 자기 보드의 블록을 쓰므로

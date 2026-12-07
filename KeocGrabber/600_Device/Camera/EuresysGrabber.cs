@@ -73,10 +73,6 @@ namespace KeocGrabber
         readonly object m_lockSensor = new object();
         const int SENSOR_FAIL_LIMIT = 10;         // 연속 실패 한계(초과 시 모니터링 중단)
 
-        // 센서 입력 반전(SystemParam.SensorInvert1~4). 보드 LineInverter가 되면 하드웨어에서 뒤집고,
-        // 안 되면 트리거를 하강 에지로 받고 LineStatus 표시만 소프트웨어로 뒤집는다.
-        bool m_bSwInvert = false;
-
         public string SensorLine { get { return m_strSensorLine; } }
 
         public int Width { get { return m_nWidth; } }
@@ -111,7 +107,6 @@ namespace KeocGrabber
                 m_dBitShift = fn_GetBitShift(pixelFormat);
 
                 fn_EnableDualSensor();
-                fn_ApplySensorInvert();
 
                 // DUAL_BAND_COMBINE이면 M0+M1 쌍이 다 들어오도록 raw 버퍼를 2배로 받는다.
                 m_nCurrentBufferHeight = (int)LIVE_BUFFER_HEIGHT * fn_RawFactor;
@@ -406,8 +401,7 @@ namespace KeocGrabber
             {
                 _egrabber.Interface.Set<string>("LineInputToolSelector", "LIN1");
                 _egrabber.Interface.Set<string>("LineInputToolSource", m_strSensorLine);
-                // 센서가 감지되는 순간 = 입력의 "켜지는" 에지. 반전을 보드에서 못 한 경우 하강 에지가 그 순간이다.
-                _egrabber.Interface.Set<string>("LineInputToolActivation", m_bSwInvert ? "FallingEdge" : "RisingEdge");
+                _egrabber.Interface.Set<string>("LineInputToolActivation", "RisingEdge");
             }
             catch (Exception ex) { G.WriteLog($"Euresys Interface LineInput set fail: {ex.Message}", true); }
 
@@ -721,7 +715,6 @@ namespace KeocGrabber
                     try { bRead = _egrabber.Interface.Get<bool>("LineStatus"); }
                     catch { bRead = fn_ParseBool(_egrabber.Interface.Get<string>("LineStatus")); }
 
-                    if (m_bSwInvert) bRead = !bRead;
                     m_bLastSensorLevel = bRead;
                     m_nSensorFailCount = 0;
                     bLevel = bRead;
@@ -741,46 +734,6 @@ namespace KeocGrabber
                     }
                     return false;
                 }
-            }
-        }
-
-        /// <summary>
-        /// 센서 입력 반전 설정. 라인 속성이므로 그래버를 열 때 한 번 하고, 결과(반전 방식, 현재 입력 상태)를
-        /// 로그에 한 줄 남긴다. 반전을 안 쓰는 카메라도 LineInverter=false로 명시해서, eGrabber Studio 등에서
-        /// 바꿔 둔 값이 남아 있지 않게 한다.
-        /// </summary>
-        private void fn_ApplySensorInvert()
-        {
-            bool bWant = G.SYSTEM.fn_GetSensorInvert(m_nCameraIndex);
-            string strMode;
-            lock (m_lockSensor)
-            {
-                m_bSwInvert = false;
-                try
-                {
-                    _egrabber.Interface.Set<string>("LineSelector", m_strSensorLine);
-                    _egrabber.Interface.Set<bool>("LineInverter", bWant);
-                    bool bNow = _egrabber.Interface.Get<bool>("LineInverter");
-                    if (bNow != bWant) throw new Exception($"설정 후 값 {bNow}");
-                    strMode = bWant ? "보드 LineInverter=true" : "반전 없음(LineInverter=false)";
-                }
-                catch (Exception ex)
-                {
-                    // 반전이 필요 없으면 기존 동작 그대로. 필요하면 하강 에지 트리거 + 표시 반전으로 대신한다.
-                    m_bSwInvert = bWant;
-                    strMode = bWant ? $"LineInverter 미지원({ex.Message}) → 하강 에지 트리거로 대체"
-                                    : $"반전 없음(LineInverter 설정 생략: {ex.Message})";
-                }
-
-                string strLevel = "-";
-                try
-                {
-                    bool bRaw = _egrabber.Interface.Get<bool>("LineStatus");
-                    strLevel = (m_bSwInvert ? !bRaw : bRaw) ? "ON" : "OFF";
-                }
-                catch { }
-                G.WriteLog($"Euresys[CAM{m_nCameraIndex + 1}] 센서 입력 {m_strSensorLine} (IF:{m_nInterfaceIndex}): {strMode}, 현재 {strLevel}" +
-                           (strLevel == "ON" ? " ← 패널이 없는데 ON이면 결선/반전 설정 확인" : ""));
             }
         }
 
