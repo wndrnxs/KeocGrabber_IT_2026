@@ -48,6 +48,13 @@ namespace KeocGrabber
         string camport_Inside = "COM11";
         string camport_Outside = "COM12";
 
+        // Matrox 카메라별 DCF 파일 경로(카메라 인덱스 순). 기존 KEOC_ImageGrabber와 같은 이름이라
+        // 기존 ImageGrabber.xml 값을 그대로 쓸 수 있다. UseEuresys=false일 때만 사용.
+        string camera1dcf = "cam1.dcf";
+        string camera2dcf = "cam2.dcf";
+        string camera3dcf = "cam3.dcf";
+        string camera4dcf = "cam4.dcf";
+
         bool useEuresys = true;
         MILBOARD_TYPE boardType = MILBOARD_TYPE.EN_BT_RADIENTEVCL;
 
@@ -162,6 +169,11 @@ namespace KeocGrabber
         public string CamPort_Rear { get { return camport_Rear; } set { camport_Rear = value; } }
         public string CamPort_Inside { get { return camport_Inside; } set { camport_Inside = value; } }
         public string CamPort_Outside { get { return camport_Outside; } set { camport_Outside = value; } }
+
+        public string Camera1DCF { get { return camera1dcf; } set { camera1dcf = value; } }
+        public string Camera2DCF { get { return camera2dcf; } set { camera2dcf = value; } }
+        public string Camera3DCF { get { return camera3dcf; } set { camera3dcf = value; } }
+        public string Camera4DCF { get { return camera4dcf; } set { camera4dcf = value; } }
 
         // 그래버 벤더 선택. true : Euresys(Coaxlink), false : Matrox
         public bool UseEuresys { get { return useEuresys; } set { useEuresys = value; } }

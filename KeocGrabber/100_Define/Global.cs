@@ -183,8 +183,9 @@ namespace KeocGrabber
             }
             else
             {
-                var emptyDcf = new List<string>(new string[G.SYSTEM.CamCount]);
-                GRABBER.fn_Init(G.SYSTEM.CamCount, emptyDcf);
+                // 카메라 인덱스 i → Matrox 보드 i (M_DEV0 + i), DCF i. CamCount를 넘는 항목은 쓰지 않는다.
+                var dcfList = new List<string>() { G.SYSTEM.Camera1DCF, G.SYSTEM.Camera2DCF, G.SYSTEM.Camera3DCF, G.SYSTEM.Camera4DCF };
+                GRABBER.fn_Init(G.SYSTEM.CamCount, dcfList);
             }
 
             // 센서 입력(IIN11 = 15pin D-Sub #3/#12) 모니터링 시작.

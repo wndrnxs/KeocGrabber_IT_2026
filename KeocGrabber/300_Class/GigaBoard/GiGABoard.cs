@@ -68,8 +68,9 @@ namespace KeocGrabber
             fn_CreateBuffer(buffcount, width, height, channel);
 
             if (nRtn == 0) nRtn = Initialize();
-            // bConn은 fn_LinkNodesInitialize() 성공 시에만 true로 설정
-            bConn = false;
+            // 기존 KEOC_ImageGrabber와 같이 보드 열기에 성공하면 연결된 것으로 본다.
+            // (링크 노드는 Javas TCP 연결 시 fn_LinkCheck로 조회하고, 전송 실패 시 다시 조회한다)
+            bConn = nRtn == 0;
         }
 
         public int fn_CreateBuffer(int buffcount, int width, int height, int channel)

@@ -18,7 +18,7 @@
 |---|---|
 | 프레임 그래버 | **Euresys Coaxlink Quad G3**(CoaXPress, eGrabber SDK) 또는 **Matrox** 계열 보드(MIL SDK) 중 `SystemParam.UseEuresys`(bool)로 벤더 선택. Matrox 선택 시 `SystemParam.BoardType`(`MILBOARD_TYPE` enum: `EN_BT_SOLIOS`/`EN_BT_RADIENT`/`EN_BT_RADIENTCLHS`/`EN_BT_RADIENTEVCL`/`EN_BT_RADIENTCXP`/`EN_BT_RADIENTPRO`/`EN_BT_RAPIXOCXP`)로 세부 보드 모델 선택 |
 | 카메라 | Vieworks 라인스캔 카메라. Matrox 경로에서는 시리얼(RS-232, `sxx`/`gxx` ASCII 커맨드)로 직접 제어, Euresys 경로에서는 GenICam Remote 레이어로 제어(카메라 시리얼 통신 불필요) |
-| GiGA 광링크 보드 | Interface/APX-7402 (`apx7400Lib`), 광 Ch 1/2로 대상 Node에 이미지 메모리를 직접 Write |
+| GiGA 광링크 보드 | Interface/APX-7402 (`apx7400Lib`), 광 Ch 1/2로 대상 Node에 이미지 메모리를 직접 Write. 프로그램 시작 시 보드 열기에 성공하면 연결된 것으로 판단(기존 KEOC_ImageGrabber와 동일) |
 | 조명 컨트롤러 | DAWOO 컨트롤러(상부, 최대 4개, 커스텀 바이너리 프로토콜) + VIT 컨트롤러(하부, ASCII 프로토콜) — 카메라 4대 구성 시에만 VIT 사용 |
 | 통신 | TCP/IP(Master ↔ Grab PC, 최대 2계열) + Serial(조명/카메라) |
 
@@ -159,7 +159,7 @@ final: L0  L1  L2 ...          (원래 논리 줄 수로 복원)
 
 ## 8. 레시피 / 설정 파일
 
-- **시스템 설정**: 실행 파일 위치의 `ImageGrabber.xml` (없으면 최초 실행 시 기본값으로 생성). 카메라 대수, Master IP/Port(최대 2계열), 그래버 벤더(`UseEuresys`)/Matrox 보드 모델(`BoardType`), GrabHeight, GiGA 보드 Node/Link/Mailbox 번호, 시리얼 포트 매핑, 이미지/로그 경로, 센서 I/O 설정(§11) 등을 포함. 구버전 XML의 `<BoardType>Coaxlink Quad G3</BoardType>` 같은 자유 텍스트 값은 `MILBOARD_TYPE` enum 이름이 아니므로 로드 시 해당 필드만 무시되고 기본값으로 대체됩니다(다른 설정에는 영향 없음). Matrox 보드를 쓰는 현장은 업그레이드 시 `BoardType` 값을 enum 이름(예: `EN_BT_RADIENTCXP`)으로 갱신해야 합니다.
+- **시스템 설정**: 실행 파일 위치의 `ImageGrabber.xml` (없으면 최초 실행 시 기본값으로 생성). 카메라 대수, Master IP/Port(최대 2계열), 그래버 벤더(`UseEuresys`)/Matrox 보드 모델(`BoardType`)/Matrox DCF 경로(`Camera1DCF`~`Camera4DCF`, 기존 KEOC_ImageGrabber와 같은 이름), GrabHeight, GiGA 보드 Node/Link/Mailbox 번호, 시리얼 포트 매핑, 이미지/로그 경로, 센서 I/O 설정(§11) 등을 포함. 구버전 XML의 `<BoardType>Coaxlink Quad G3</BoardType>` 같은 자유 텍스트 값은 `MILBOARD_TYPE` enum 이름이 아니므로 로드 시 해당 필드만 무시되고 기본값으로 대체됩니다(다른 설정에는 영향 없음). Matrox 보드를 쓰는 현장은 업그레이드 시 `BoardType` 값을 enum 이름(예: `EN_BT_RADIENTCXP`)으로 갱신해야 합니다.
 - **레시피**: `C:/KEOC/Recipe/<RecipeName>.xml`. 카메라별 노광/게인/라인주기(최대 4채널, 라인주기는 §6-1), 상/하부 조명값, Crop ROI 테이블(2계열 Master 분할 촬상 시 이미지당 2개 ROI) 포함.
 - **Setup 화면과 레시피의 관계** — 레시피 파일이 항상 기준이고 Setup 화면은 편집기입니다.
   - Setup에 **들어올 때** 현재 레시피(`G.CURRRECIPE`)의 노광/게인/조명/ROI 값을 화면에 띄웁니다(`[Load Curr Recipe]` 버튼과 동일 동작).
