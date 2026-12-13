@@ -108,15 +108,23 @@ namespace KeocGrabber
                 int found = m_discovery.GrabberCount;
                 G.WriteLog($"Euresys Discovery: {found} slot(s) found. (요청: {boardcount}개)");
 
-                for (int i = 0; i < found && m_listEuresys.Count < boardcount; i++)
+                // 찾은 그래버를 어떤 순서로 CAM1, CAM2...에 붙일지 결정 (GrabberOrder 설정).
+                List<int> order = fn_GetEuresysOrder(G.SYSTEM.GrabberOrder, found);
+
+                foreach (int i in order)
                 {
+                    if (m_listEuresys.Count >= boardcount) break;
+
                     EGrabberInfo info = m_discovery.GetGrabber(i);
+                    G.WriteLog($"Euresys Discovery #{i + 1} → CAM{m_listEuresys.Count + 1} (IF:{info.InterfaceIndex} DEV:{info.DeviceIndex} [{info.DeviceModelName}])");
                     EuresysGrabber grabber = new EuresysGrabber();
                     grabber.OnLog = fn_LogWrite;
                     // 카메라 인덱스 = 성공 시 들어갈 리스트 위치. Cam1~4/CamExposure1~4와 동일한 인덱싱.
                     grabber.fn_Init(info, m_listEuresys.Count);
                     if (grabber.IsInit)
                         m_listEuresys.Add(grabber);
+                    else
+                        G.WriteLog($"[경고] Euresys Discovery #{i + 1} 초기화 실패 → CAM{m_listEuresys.Count + 1}은 다음 그래버가 사용 (카메라 순서 확인 필요)", true);
                 }
 
                 m_nBoardCount = m_listEuresys.Count;
@@ -130,6 +138,35 @@ namespace KeocGrabber
             {
                 G.WriteLog($"Euresys Grabber Init Fail: {ex.Message}", true);
             }
+        }
+
+        /// <summary>
+        /// GrabberOrder 설정("2,1" 형식, 1부터 시작하는 Discovery 번호)을 0부터 시작하는 순서 목록으로 바꾼다.
+        /// 비어 있거나 잘못된 값이면 찾은 순서(0, 1, 2...)를 그대로 쓴다.
+        /// 설정에 없는 나머지 그래버는 뒤에 찾은 순서대로 붙여, 설정이 대수보다 짧아도 동작하게 한다.
+        /// </summary>
+        private List<int> fn_GetEuresysOrder(string strOrder, int found)
+        {
+            List<int> listDefault = Enumerable.Range(0, Math.Max(0, found)).ToList();
+            if (string.IsNullOrWhiteSpace(strOrder)) return listDefault;
+
+            List<int> list = new List<int>();
+            foreach (string tok in strOrder.Split(new[] { ',', ' ', ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int n;
+                if (!int.TryParse(tok.Trim(), out n) || n < 1 || n > found || list.Contains(n - 1))
+                {
+                    G.WriteLog($"[경고] GrabberOrder 설정 오류 \"{strOrder}\" (찾은 그래버 {found}개) → 기본 순서로 사용", true);
+                    return listDefault;
+                }
+                list.Add(n - 1);
+            }
+
+            foreach (int i in listDefault)
+                if (!list.Contains(i)) list.Add(i);
+
+            G.WriteLog($"Euresys GrabberOrder 적용 : \"{strOrder}\"");
+            return list;
         }
 
         private void fn_AssignEuresysCallbacks()

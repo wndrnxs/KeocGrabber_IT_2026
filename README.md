@@ -159,7 +159,7 @@ final: L0  L1  L2 ...          (원래 논리 줄 수로 복원)
 
 ## 8. 레시피 / 설정 파일
 
-- **시스템 설정**: 실행 파일 위치의 `ImageGrabber.xml` (없으면 최초 실행 시 기본값으로 생성). 카메라 대수, Master IP/Port(최대 2계열), 그래버 벤더(`UseEuresys`)/Matrox 보드 모델(`BoardType`)/Matrox DCF 경로(`Camera1DCF`~`Camera4DCF`, 기존 KEOC_ImageGrabber와 같은 이름), GrabHeight, GiGA 보드 Node/Link/Mailbox 번호, 시리얼 포트 매핑, 이미지/로그 경로, 센서 I/O 설정(§11) 등을 포함. 구버전 XML의 `<BoardType>Coaxlink Quad G3</BoardType>` 같은 자유 텍스트 값은 `MILBOARD_TYPE` enum 이름이 아니므로 로드 시 해당 필드만 무시되고 기본값으로 대체됩니다(다른 설정에는 영향 없음). Matrox 보드를 쓰는 현장은 업그레이드 시 `BoardType` 값을 enum 이름(예: `EN_BT_RADIENTCXP`)으로 갱신해야 합니다.
+- **시스템 설정**: 실행 파일 위치의 `ImageGrabber.xml` (없으면 최초 실행 시 기본값으로 생성). 카메라 대수, Master IP/Port(최대 2계열), 그래버 벤더(`UseEuresys`)/Matrox 보드 모델(`BoardType`)/Matrox DCF 경로(`Camera1DCF`~`Camera4DCF`, 기존 KEOC_ImageGrabber와 같은 이름), Euresys 그래버 순서(`GrabberOrder`, 비우면 드라이버가 찾은 순서. 예: `2,1` → 두 번째로 찾은 그래버를 CAM1로 사용, 시작 로그 `Euresys Discovery #n → CAMk` 줄과 `S/N`으로 확인), GrabHeight, GiGA 보드 Node/Link/Mailbox 번호, 시리얼 포트 매핑, 이미지/로그 경로, 센서 I/O 설정(§11) 등을 포함. 구버전 XML의 `<BoardType>Coaxlink Quad G3</BoardType>` 같은 자유 텍스트 값은 `MILBOARD_TYPE` enum 이름이 아니므로 로드 시 해당 필드만 무시되고 기본값으로 대체됩니다(다른 설정에는 영향 없음). Matrox 보드를 쓰는 현장은 업그레이드 시 `BoardType` 값을 enum 이름(예: `EN_BT_RADIENTCXP`)으로 갱신해야 합니다.
 - **레시피**: `C:/KEOC/Recipe/<RecipeName>.xml`. 카메라별 노광/게인/라인주기(최대 4채널, 라인주기는 §6-1), 상/하부 조명값, Crop ROI 테이블(2계열 Master 분할 촬상 시 이미지당 2개 ROI) 포함.
 - **Setup 화면과 레시피의 관계** — 레시피 파일이 항상 기준이고 Setup 화면은 편집기입니다.
   - Setup에 **들어올 때** 현재 레시피(`G.CURRRECIPE`)의 노광/게인/조명/ROI 값을 화면에 띄웁니다(`[Load Curr Recipe]` 버튼과 동일 동작).

@@ -113,7 +113,11 @@ namespace KeocGrabber
                 fn_SetBufferAndScan((ulong)m_nCurrentBufferHeight);
                 _egrabber.ReallocBuffers(BUFFER_COUNT, 0);
 
-                delLog?.Invoke($"Euresys Init. IF:{m_nInterfaceIndex} DEV:{m_nDeviceIndex} [{m_nWidth} x {m_nHeight}] [{info.DeviceModelName}] [{pixelFormat}]");
+                // 같은 모델 카메라 2대를 구분할 수 있도록 시리얼을 함께 남긴다(GrabberOrder 설정 확인용).
+                string strSerial = "-";
+                try { strSerial = _egrabber.Remote.Get<string>("DeviceSerialNumber"); } catch { }
+
+                delLog?.Invoke($"Euresys Init. CAM{m_nCameraIndex + 1} IF:{m_nInterfaceIndex} DEV:{m_nDeviceIndex} [{m_nWidth} x {m_nHeight}] [{info.DeviceModelName}] [S/N:{strSerial}] [{pixelFormat}]");
                 m_bIsInit = true;
             }
             catch (Exception ex)

@@ -55,6 +55,11 @@ namespace KeocGrabber
         string camera3dcf = "cam3.dcf";
         string camera4dcf = "cam4.dcf";
 
+        // Euresys 그래버 순서. 비우면 드라이버가 찾은 순서(대개 PCIe 슬롯 순)대로 CAM1, CAM2...
+        // 예) "2,1" → 두 번째로 찾은 그래버를 CAM1, 첫 번째를 CAM2로 사용.
+        // 시작 로그의 "Euresys Discovery #n" 줄에서 n과 카메라 시리얼을 확인해 정한다.
+        string grabberOrder = "";
+
         bool useEuresys = true;
         MILBOARD_TYPE boardType = MILBOARD_TYPE.EN_BT_RADIENTEVCL;
 
@@ -177,6 +182,9 @@ namespace KeocGrabber
 
         // 그래버 벤더 선택. true : Euresys(Coaxlink), false : Matrox
         public bool UseEuresys { get { return useEuresys; } set { useEuresys = value; } }
+
+        // Euresys 그래버 → 카메라 번호 매핑. (위 grabberOrder 설명 참고, UseEuresys == true 일 때만 사용)
+        public string GrabberOrder { get { return grabberOrder; } set { grabberOrder = value ?? ""; } }
 
         // Matrox 세부 보드 타입 (UseEuresys == false 일 때만 참조됨).
         public MILBOARD_TYPE BoardType { get { return boardType; } set { boardType = value; } }
