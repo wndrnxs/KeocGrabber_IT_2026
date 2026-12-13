@@ -70,6 +70,23 @@ namespace KeocGrabber
 
         static public System.Timers.Timer m_SafetyTimer = new System.Timers.Timer();
 
+        // 촬상 1회(패널 1장)를 로그에서 묶어 보기 위한 순번과 시작 시각.
+        // "[GRAB] #n 촬상 시작" 이후의 "Grab Complate" 줄에 시작 후 경과 시간을 붙인다.
+        static public int GrabSeq = 0;
+        static private long s_lGrabStartTicks = 0;
+        static public long fn_GrabElapsedMs()
+        {
+            long t = Interlocked.Read(ref s_lGrabStartTicks);
+            if (t == 0) return -1;
+            return (Stopwatch.GetTimestamp() - t) * 1000 / Stopwatch.Frequency;
+        }
+        static private void fn_MarkGrabStart(string strFrom)
+        {
+            GrabSeq++;
+            Interlocked.Exchange(ref s_lGrabStartTicks, Stopwatch.GetTimestamp());
+            G.WriteLog($"[GRAB] #{GrabSeq} 촬상 시작 ({strFrom}, 레시피:{Path.GetFileNameWithoutExtension(SYSTEM.CurrRecipePath ?? "")})");
+        }
+
         #region Program Version
         static public DateTime fn_GetBuildDate()
         {
@@ -280,6 +297,7 @@ namespace KeocGrabber
             if (GRABSTATE != EN_GRABSTATE.Grab)
             {
                 GrabDiagLog.MarkStart();
+                fn_MarkGrabStart("수동");
                 SetCurrRecipe();
 
                 for (int i = 0; i < G.SYSTEM.CamCount; i++) {
@@ -308,6 +326,7 @@ namespace KeocGrabber
                 {
                     // 진단 타임라인 기준 시각(START 처리 시작). 파일에는 줄을 쓰지 않는다(수신 로그는 기존 Recv Msg).
                     GrabDiagLog.MarkStart();
+                    fn_MarkGrabStart("CHECK 수신");
                     SetCurrRecipe();
 
                     for (int i = 0; i < G.SYSTEM.CamCount; i++)
@@ -390,6 +409,15 @@ namespace KeocGrabber
                     LIGHT.fn_SetLightValue(nCamCount + i, CURRRECIPE.fn_GetLightBot(i));
                 }
             }
+
+            // 조명 컨트롤러별 "Set" 줄 대신, 이번 촬상에 실제로 적용한 레시피 값을 한 줄로 남긴다.
+            string strExp = string.Join(",", Enumerable.Range(0, nCamCount).Select(i => CURRRECIPE.fn_GetCamExposure(i).ToString("0.#")));
+            string strGain = string.Join(",", Enumerable.Range(0, nCamCount).Select(i => CURRRECIPE.fn_GetCamGain(i).ToString("0.##")));
+            string strTop = string.Join(",", Enumerable.Range(0, nCamCount).Select(i => CURRRECIPE.fn_GetLightTop(i)));
+            string strBot = LIGHT.UseBottomLight
+                ? $" 하부조명[{string.Join(",", Enumerable.Range(0, LightManager.BOTTOM_LIGHT_CH_COUNT).Select(i => CURRRECIPE.fn_GetLightBot(i)))}]"
+                : "";
+            G.WriteLog($"레시피 적용 : 노출[{strExp}]us 게인[{strGain}] 상부조명[{strTop}]{strBot}");
         }
 
         static public void GrabStop()
@@ -449,7 +477,8 @@ namespace KeocGrabber
                             }
                             catch (Exception e)
                             {
-                                G.WriteLog($"{G.MAIN.datacontext.CurrRecipe} Recipe Set Succ.[{G.SYSTEM.CurrRecipePath}]");
+                                // 예전에는 실패해도 "Succ"로 찍혀 로그만으로는 실패를 알 수 없었다.
+                                G.WriteLog($"Recipe Set Fail.[{strRecipeFile}] {e.Message}", true);
                             }
 
                         }
@@ -488,7 +517,17 @@ namespace KeocGrabber
 
         static private void OnSafetyTimeOut(object sender, System.Timers.ElapsedEventArgs e)
         {
-            G.WriteLog("[Warning] Safety Time out!", true);
+            // 어느 카메라가 몇 개의 버퍼까지 받고 멈췄는지 함께 남긴다(센서 미입력/촬상 중단 구분용).
+            string strDetail = "";
+            try
+            {
+                bool[] bCompl = IMAGEMANAGER.IsImageCompalte;
+                int[] nAttach = IMAGEMANAGER.AttachCount;
+                for (int i = 0; bCompl != null && i < bCompl.Length; i++)
+                    strDetail += $" CAM{i + 1}:{(bCompl[i] ? "완료" : $"미완료(버퍼 {(nAttach != null && i < nAttach.Length ? nAttach[i] : 0)}개)")}";
+            }
+            catch { }
+            G.WriteLog($"[Warning] Safety Time out! #{GrabSeq} 시작 후 {fn_GrabElapsedMs()}ms{strDetail}", true);
             GrabStop();
         }
     }

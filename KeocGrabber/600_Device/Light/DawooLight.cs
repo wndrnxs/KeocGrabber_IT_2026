@@ -141,7 +141,7 @@ namespace KeocGrabber
                 strcmd[4] = (byte)(value & 0xff); // Light Value
                 strcmd[5] = (byte)(strcmd[0] ^ strcmd[1] ^ strcmd[2] ^ strcmd[3] ^ strcmd[4]);
                 m_listComm[idx].WriteValue(strcmd, false, false);
-                G.WriteLog($"Dawoo {idx + 1} Set : {value}");
+                // 값 로그는 G.SetCurrRecipe의 "레시피 적용" 한 줄로 대신한다(Setup 슬라이더 조작 시 줄이 쏟아지는 것 방지).
             }
         }
 
@@ -215,7 +215,7 @@ namespace KeocGrabber
                 strcmd[3] = 0x01; // Light On
                 strcmd[4] = (byte)(strcmd[0] ^ strcmd[1] ^ strcmd[2] ^ strcmd[3]);
                 m_listComm[idx].WriteValue(strcmd, false, false);
-                G.WriteLog($"Dawoo {idx + 1} Light ON");
+                // ON/OFF 로그는 LightManager에서 한 줄로 남긴다.
             }
         }
 
@@ -234,7 +234,7 @@ namespace KeocGrabber
                 strcmd[3] = 0x00; // Light Off
                 strcmd[4] = (byte)(strcmd[0] ^ strcmd[1] ^ strcmd[2] ^ strcmd[3]);
                 m_listComm[idx].WriteValue(strcmd, false, false);
-                G.WriteLog($"Dawoo {idx + 1} Light OFF");
+                // ON/OFF 로그는 LightManager에서 한 줄로 남긴다.
             }
         }
 

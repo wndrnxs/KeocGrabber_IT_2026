@@ -35,6 +35,7 @@ namespace KeocGrabber
 
         public bool[] IsImageCompalte { get { return m_bIsImageComplate; } }
         public Mat[] CamImage { get { return m_matCamImgage; } }
+        public int[] AttachCount { get { return m_nAttachCount; } }
 
         public void fn_Init(int nCamCount, int nGrabWidth, int nGrabHeight, int nGrabChannel)
         {
@@ -208,7 +209,8 @@ namespace KeocGrabber
             //        case 3: G.MAIN.MainView4.SetImage(WriteableBitmapConverter.ToWriteableBitmap(m_matCamImgage[index])); G.MAIN.MainView4.SetFitScale(); break;
             //    }
             //}));
-            G.WriteLog($"{index} Grab Complate.");
+            // 시작(CHECK) 후 몇 ms 만에, 버퍼 몇 개로 완성됐는지 함께 남긴다(카메라 간 순서·지연 확인용).
+            G.WriteLog($"{index} Grab Complate. (CAM{index + 1}, #{G.GrabSeq} 시작 후 {G.fn_GrabElapsedMs()}ms, 버퍼 {m_nAttachCount[index]}개)");
 
             G.GRABBER.fn_GrabStop(index);
 

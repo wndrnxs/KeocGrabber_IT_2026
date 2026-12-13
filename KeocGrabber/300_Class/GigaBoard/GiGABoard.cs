@@ -216,8 +216,7 @@ namespace KeocGrabber
                         goto __end;
                     }
                     sw.Stop();
-                    double dTransferSpeed = (double)DataSize / ((double)sw.ElapsedTicks / (double)Stopwatch.Frequency) / 1024.0 / 1024.0;
-                    G.WriteLog($" * ch1 Send Speed = {dTransferSpeed:F3} [MB/s] ");
+                    // 채널별 전송 속도 줄은 매 요청마다 찍혀 양이 많아 뺐다. 전송 시간은 [ProcREQ] 줄에 남는다.
                     sw.Reset();
                 }
                 if (ch2TargetNodes > 0)
@@ -228,8 +227,7 @@ namespace KeocGrabber
                         goto __end;
                     }
                     sw.Stop();
-                    double dTransferSpeed = (double)DataSize / ((double)sw.ElapsedTicks / (double)Stopwatch.Frequency) / 1024.0 / 1024.0;
-                    G.WriteLog($" * ch2 Send Speed = {dTransferSpeed:F3} [MB/s] ");
+                    // 채널별 전송 속도 줄은 매 요청마다 찍혀 양이 많아 뺐다. 전송 시간은 [ProcREQ] 줄에 남는다.
                     sw.Reset();
                 }
 

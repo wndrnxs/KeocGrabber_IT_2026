@@ -75,6 +75,13 @@ namespace KeocGrabber
             mc_DawooLight.fn_FinalPort();
         }
 
+        // ON/OFF 로그는 컨트롤러별로 찍지 않고 여기서 한 번에 남긴다.
+        // (하부 VIT가 없는 2캠 구성에서 매 촬상마다 "Vit All ch Light OFF"가 찍히던 것도 없앴다)
+        string fn_LightName(int idx)
+        {
+            return idx < mc_DawooLight.CtrlCount ? $"상부{idx + 1}" : $"하부 VIT ch{idx - mc_DawooLight.CtrlCount + 1}";
+        }
+
         public void fn_LightOnAll()
         {
             for (int i = 0; i < mc_DawooLight.CtrlCount; i++)
@@ -82,10 +89,12 @@ namespace KeocGrabber
                 mc_DawooLight.LightOn(i);
             }
             mc_VitLight.LightOn(-1);
+            G.WriteLog($"조명 ON : 상부 {mc_DawooLight.CtrlCount}대 + 하부 VIT 전체");
         }
         public void fn_LightOn_VIT()
         {
             mc_VitLight.LightOn(-1);
+            G.WriteLog("조명 ON : 하부 VIT 전체");
         }
         public void fn_LightOn_DAWOO()
         {
@@ -93,6 +102,7 @@ namespace KeocGrabber
             {
                 mc_DawooLight.LightOn(i);
             }
+            G.WriteLog($"조명 ON : 상부 {mc_DawooLight.CtrlCount}대");
         }
 
         public void fn_LightOffAll()
@@ -102,6 +112,7 @@ namespace KeocGrabber
                 mc_DawooLight.LightOff(i);
             }
             mc_VitLight.LightOff(-1);//4,5, 6, 7, 8,9
+            G.WriteLog($"조명 OFF : 상부 {mc_DawooLight.CtrlCount}대{(UseBottomLight ? " + 하부 VIT 전체" : "")}");
         }
 
 
@@ -110,6 +121,7 @@ namespace KeocGrabber
         {
             mc_VitLight.LightOn(8 - mc_DawooLight.CtrlCount);
             mc_VitLight.LightOn(9 - mc_DawooLight.CtrlCount);
+            G.WriteLog($"조명 ON : 하부 VIT ch{9 - mc_DawooLight.CtrlCount}, ch{10 - mc_DawooLight.CtrlCount} (마지막 카메라 첫 프레임)");
         }
 
         public void fn_LightOn(int idx)
@@ -124,6 +136,7 @@ namespace KeocGrabber
                 {
                     mc_VitLight.LightOn(idx - mc_DawooLight.CtrlCount);
                 }
+                G.WriteLog($"조명 ON : {fn_LightName(idx)}");
             }
         }
 
@@ -139,6 +152,7 @@ namespace KeocGrabber
                 {
                     mc_VitLight.LightOff(idx - mc_DawooLight.CtrlCount);
                 }
+                G.WriteLog($"조명 OFF : {fn_LightName(idx)}");
             }
         }
 

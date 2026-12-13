@@ -263,15 +263,18 @@ namespace KeocGrabber
             int height = matImg.Rows;
 
             // Data Transfer GiGA Board.
+            string strSend = "미전송(GiGA 미연결)";
             if (G.GIGABOARD.IsConnected)
             {
+                Stopwatch swSend = Stopwatch.StartNew();
+                int nSendRtn = 0;
                 byte[] byteArray = new byte[matImg.Total()];
                 GCHandle handle = GCHandle.Alloc(byteArray, GCHandleType.Pinned);
                 IntPtr dataPtr = matImg.Data;
                 Marshal.Copy(dataPtr, byteArray, 0, byteArray.Length);
                 handle.Free();
                 int retry = 0;
-                while (G.GIGABOARD.fn_SendData(imgindex, memareano, memoffset, byteArray, nodes) != 0)
+                while ((nSendRtn = G.GIGABOARD.fn_SendData(imgindex, memareano, memoffset, byteArray, nodes)) != 0)
                 {
                     G.WriteLog($"SendData Error. Retry Send.({retry + 1}/{MAX_RETRYLINK})", true);
 
@@ -285,11 +288,10 @@ namespace KeocGrabber
                     if (retry >= MAX_RETRYLINK)
                         break;
                 }
+                swSend.Stop();
+                strSend = $"{(nSendRtn == 0 ? "전송 OK" : $"전송 실패(rtn={nSendRtn})")} {swSend.ElapsedMilliseconds}ms" + (retry > 0 ? $" 재시도 {retry}회" : "");
             }
-            else
-            {
-                G.WriteLog($"GiGA Board 미연결 - 데이터 전송 생략 (CELL:{cellid})");
-            }
+            // GiGA 미연결 시의 전송 생략은 아래 [ProcREQ] 줄에 "미전송(GiGA 미연결)"로 남는다.
 
             if (G.SYSTEM.LocalSave) {
                 G.DISKMANAGER.PushSaveImage(imgindex, matImg, cellid);
@@ -311,6 +313,8 @@ namespace KeocGrabber
             {
                 strMsg += $"| {nodes[i]} ";
             }
+            // 보낸 크기와 전송 결과/시간을 같은 줄에 남긴다(요청 대기 시간은 요청 수신 시각과 이 줄의 시각 차이).
+            strMsg += $"| {width}x{height} | {strSend}";
             G.WriteLog(strMsg);
         }
 

@@ -16,6 +16,9 @@ namespace KeocGrabber
         EGrabber _egrabber;
 
         int m_nInterfaceIndex;
+        // 매 촬상마다 같은 설정 로그가 반복되지 않도록 마지막으로 남긴 내용을 기억한다(값이 바뀔 때만 기록).
+        string m_strLastLineRateLog = null;
+        string m_strLastExpClampLog = null;
         int m_nDeviceIndex;
         int m_nCameraIndex;   // GrabberManager 리스트상의 위치(0:Front 1:Rear 2:InSide 3:OutSide) — 카메라별 설정(트리거 지연 등) 조회에 사용
 
@@ -237,7 +240,7 @@ namespace KeocGrabber
                 m_grabThread = new Thread(GrabThreadProc) { IsBackground = true };
                 m_grabThread.Start();
 
-                delLog?.Invoke($"Euresys Grab Start. IF:{m_nInterfaceIndex} Setup:{bSetup}");
+                delLog?.Invoke($"Euresys Grab Start. CAM{m_nCameraIndex + 1} (IF:{m_nInterfaceIndex}){(bSetup ? " Live" : "")}");
             }
             catch (Exception ex)
             {
@@ -251,7 +254,7 @@ namespace KeocGrabber
             fn_ExecuteRemote("AcquisitionStop");
             try { _egrabber?.Stop(); } catch { }
             m_bIsGrabbing = false;
-            delLog?.Invoke($"Euresys Grab Stop. IF:{m_nInterfaceIndex}");
+            delLog?.Invoke($"Euresys Grab Stop. CAM{m_nCameraIndex + 1} (IF:{m_nInterfaceIndex})");
         }
 
         private void GrabThreadProc()
@@ -505,8 +508,13 @@ namespace KeocGrabber
                 try { _egrabber.Device.Set<double>("CycleMinimumPeriod", dCyclePeriodUs); }
                 catch (Exception ex) { G.WriteLog($"Euresys CycleMinimumPeriod set fail: {ex.Message}", true); }
 
-                G.WriteLog($"Euresys[CAM{m_nCameraIndex + 1}] 라인레이트 목표:{targetRate:F1}Hz 카메라:{dLineRate:F1}Hz 적용주기:{dCyclePeriodUs:F2}us" +
-                           (DUAL_BAND_COMBINE ? " (밴드합산 ON, raw 2배 수신 후 합산)" : ""));
+                string strLineRateLog = $"Euresys[CAM{m_nCameraIndex + 1}] 라인레이트 목표:{targetRate:F1}Hz 카메라:{dLineRate:F1}Hz 적용주기:{dCyclePeriodUs:F2}us" +
+                                        (DUAL_BAND_COMBINE ? " (밴드합산 ON, raw 2배 수신 후 합산)" : "");
+                if (strLineRateLog != m_strLastLineRateLog)
+                {
+                    G.WriteLog(strLineRateLog);
+                    m_strLastLineRateLog = strLineRateLog;
+                }
 
                 try { _egrabber.Device.Set<string>("StartOfSequenceTriggerSource", strSeqTriggerSource); }
                 catch (Exception ex) { G.WriteLog($"Euresys StartOfSequenceTriggerSource set fail: {ex.Message}", true); }
@@ -785,7 +793,16 @@ namespace KeocGrabber
                 double maxUs = fn_GetExposureMaxUs();
                 double applyUs = Math.Min((double)valueUs, maxUs);
                 if (applyUs < valueUs)
-                    G.WriteLog($"Euresys[CAM{m_nCameraIndex + 1}] 노출시간 {valueUs:F1}->{applyUs:F1}us 제한 (상한 {maxUs:F1}us 초과)");
+                {
+                    // 레시피 값이 상한을 넘으면 매 촬상마다 같은 줄이 찍히므로, 값이 바뀔 때만 남긴다.
+                    string strClamp = $"Euresys[CAM{m_nCameraIndex + 1}] 노출시간 {valueUs:F1}->{applyUs:F1}us 제한 (상한 {maxUs:F1}us 초과)";
+                    if (strClamp != m_strLastExpClampLog)
+                    {
+                        G.WriteLog(strClamp);
+                        m_strLastExpClampLog = strClamp;
+                    }
+                }
+                else m_strLastExpClampLog = null;
                 _egrabber.Remote.Set<double>("ExposureTime", applyUs);
                 fn_RestartAcquisitionIfNeeded();
             }

@@ -104,8 +104,7 @@ namespace KeocGrabber
             
             string strcmd = $"D{ch:X}{value:D3}";
             serialComm.WriteValue(Encoding.ASCII.GetBytes(strcmd));
-
-            G.WriteLog($"Vit Set : {ch}, {value}");
+            // 값 로그는 G.SetCurrRecipe의 "레시피 적용" 한 줄로 대신한다.
         }
 
         public int? GetLightValue(int ch)
@@ -170,9 +169,7 @@ namespace KeocGrabber
             else bytecmd[4] = (byte)(0x01 << ch);
 
             serialComm?.WriteValue(bytecmd);
-
-            if (ch == -1)   G.WriteLog($"Vit All ch Light ON");
-            else            G.WriteLog($"Vit {ch + 1} ch Light ON");
+            // ON/OFF 로그는 LightManager에서 한 줄로 남긴다.
         }
 
         /// <summary>
@@ -193,9 +190,7 @@ namespace KeocGrabber
             else bytecmd[4] = (byte)(0x01 << ch);
 
             serialComm?.WriteValue(bytecmd);
-
-            if (ch == -1)   G.WriteLog($"Vit All ch Light OFF");
-            else            G.WriteLog($"Vit {ch + 1} ch Light OFF");
+            // ON/OFF 로그는 LightManager에서 한 줄로 남긴다.
         }
 
         /// <summary>

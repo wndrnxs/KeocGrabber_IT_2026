@@ -474,7 +474,7 @@ namespace KeocGrabber
             //             m_listImg.Add(new Tuple<int, Mat, string>(index, img, lotid));
             //             m_mutexTransfer.ReleaseMutex();
 
-            G.WriteLog($"{lotid} Image Push.");
+            // Push/Pop 줄은 저장 1건에 2줄씩 늘어나기만 해서 뺐다. 저장 결과는 "Save Done" 줄로 확인.
         }
 
 
@@ -488,7 +488,7 @@ namespace KeocGrabber
                 {
                     data = m_queImg.Dequeue();
                     m_mutexImgSave.ReleaseMutex();
-                    G.WriteLog($"{data.Item3}_{data.Item1} Image Pop.");
+
                 }
                 else
                 {
