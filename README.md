@@ -84,7 +84,7 @@ TCP 프레임은 고정 헤더 + 가변 길이 페이로드로 구성됩니다.
 - **EuresysGrabber** (`600_Device/Camera/EuresysGrabber.cs`)
   - `EGrabberDiscovery`로 슬롯을 탐색해 요청 대수만큼 연결
   - **Live(Setup) 모드**: FreeRun, 256라인 버퍼, 33ms throttle로 화면 표시
-  - **Production 모드**: 보드 CIC(RC 제어) + 카메라 LineStart 트리거(CXP) 조합으로 라인스캔 트리거링. 센서 1펄스(LIN1) → 보드가 내부 클럭으로 N라인 시퀀스를 생성(`SequenceLength`=GrabHeight)해 1024라인 청크 단위로 수신, `ImageManager`가 누적
+  - **Production 모드**: 보드 CIC(RC 제어) + 카메라 LineStart 트리거(CXP) 조합으로 라인스캔 트리거링. 센서 1펄스(LIN1) → 보드가 내부 클럭으로 N라인 시퀀스를 생성(`SequenceLength`=GrabHeight를 1024 단위로 올림한 값)해 1024라인 청크 단위로 수신, `ImageManager`가 GrabHeight까지만 누적. 청크는 가득 차야 넘어오므로, 올림하지 않으면 GrabHeight가 1024의 배수가 아닐 때(예: 20000) 마지막 청크가 오지 않아 이미지가 완성되지 않음(B열 사례)
   - 라인주기(카메라별 `SystemParam.CamLinePeriod1~4`, us 단위. 기본 90.5us = 11049.7Hz, 현장 200mm/s 스캔 조건 기준)를 `AcquisitionLineRate`(Hz)로 환산해 적용하고, 노광시간이 라인주기를 넘으면 자동 캡핑. Setup 화면 CAM SETTING 탭에서 카메라별로 조정 가능(§6-1 참고)
   - Mono10/12/16 포맷은 CV_16UC1로 받아 8bit로 비트시프트 변환
   - 센서 입력 라인(`IIN11`)의 현재 레벨을 읽는 `fn_TryGetSensorInput()` 제공 (§11 참고)
@@ -191,7 +191,7 @@ final: L0  L1  L2 ...          (원래 논리 줄 수로 복원)
 | Pin 3 | `IIN11+` (Isolated input #11 – Positive pole) |
 | Pin 12 | `IIN11-` (Isolated input #11 – Negative pole) |
 
-이 라인은 `EuresysGrabber.fn_SetExternalTrigger()`에서 `LineInputTool` 설정으로 논리라인 **LIN1**에 매핑되며, LIN1의 상승 에지 1펄스가 `StartOfSequenceTriggerSource`로 들어가 **`SequenceLength`(= `GrabHeight`) 라인만큼 스캔**을 시작시킵니다. 즉 화면의 램프가 켜지는 신호와 스캔을 시작시키는 신호는 **동일한 물리 라인**입니다.
+이 라인은 `EuresysGrabber.fn_SetExternalTrigger()`에서 `LineInputTool` 설정으로 논리라인 **LIN1**에 매핑되며, LIN1의 상승 에지 1펄스가 `StartOfSequenceTriggerSource`로 들어가 **`SequenceLength`(= `GrabHeight`를 1024 단위로 올림) 라인만큼 스캔**을 시작시킵니다. 즉 화면의 램프가 켜지는 신호와 스캔을 시작시키는 신호는 **동일한 물리 라인**입니다.
 
 ### 동작
 

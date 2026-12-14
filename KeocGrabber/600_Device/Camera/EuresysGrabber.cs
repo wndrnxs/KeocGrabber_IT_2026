@@ -19,6 +19,7 @@ namespace KeocGrabber
         // 매 촬상마다 같은 설정 로그가 반복되지 않도록 마지막으로 남긴 내용을 기억한다(값이 바뀔 때만 기록).
         string m_strLastLineRateLog = null;
         string m_strLastExpClampLog = null;
+        long m_nLastSeqLengthLog = -1;
         int m_nDeviceIndex;
         int m_nCameraIndex;   // GrabberManager 리스트상의 위치(0:Front 1:Rear 2:InSide 3:OutSide) — 카메라별 설정(트리거 지연 등) 조회에 사용
 
@@ -527,7 +528,24 @@ namespace KeocGrabber
                 // 이미 M0+M1 두 줄이 나오므로(=원래 늘어짐의 원인), 여기는 fn_RawFactor를
                 // 곱하지 않고 논리 높이(m_nHeight) 그대로 둬야 raw 총량이 정확히 m_nHeight×2가
                 // 된다 — BufferHeight/ScanLength(Stream 레벨, raw 줄 수 기준)와는 성격이 다르다.
-                try { _egrabber.Device.Set<long>("SequenceLength", (long)m_nHeight); }
+                //
+                // 버퍼(청크)는 가득 차야만 프로그램으로 넘어온다. GrabHeight가 청크 높이의 배수가
+                // 아니면(예: 20000 = 1024×19 + 544) 마지막 청크가 덜 찬 채로 시퀀스가 끝나 영영
+                // 넘어오지 않고, 이미지가 완성되지 않는다. 그래서 보드가 찍는 줄 수만 청크 단위로
+                // 올림한다(20000 → 20480). 넘치는 줄은 ImageManager.AttachImage가 GrabHeight에서
+                // 잘라 버리므로 결과 이미지 크기는 그대로다. (Matrox가 버퍼 수를 올림으로 잡고
+                // 마지막 버퍼까지 채운 뒤 잘라 쓰는 것과 같은 방식)
+                long nChunk = (long)GRAB_CHUNK_HEIGHT;
+                long nSeqLength = ((long)m_nHeight + nChunk - 1) / nChunk * nChunk;
+                try
+                {
+                    _egrabber.Device.Set<long>("SequenceLength", nSeqLength);
+                    if (nSeqLength != m_nLastSeqLengthLog)
+                    {
+                        G.WriteLog($"Euresys[CAM{m_nCameraIndex + 1}] 촬상 줄 수 {nSeqLength} (GrabHeight {m_nHeight}, {GRAB_CHUNK_HEIGHT}줄 단위 올림, 이미지는 {m_nHeight}줄까지 사용)");
+                        m_nLastSeqLengthLog = nSeqLength;
+                    }
+                }
                 catch (Exception ex) { G.WriteLog($"Euresys SequenceLength set fail: {ex.Message}", true); }
             }
             catch (Exception ex) { G.WriteLog($"Euresys Device sequence set fail: {ex.Message}", true); }
