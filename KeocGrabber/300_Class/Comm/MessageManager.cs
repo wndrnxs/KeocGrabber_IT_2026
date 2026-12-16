@@ -124,66 +124,59 @@ namespace KeocGrabber
         /// <returns>받은 요청.(CellID, ImageIndex, NodeID[].)</returns>
         private RequestData fn_PopRequest()
         {
+            // 요청 목록은 수신 스레드(fn_PushRequest)와 UI 타이머(CellID 표시)도 같은 mutex로 접근한다.
+            // 예전에는 목록 확인/맨 앞 읽기와 300초 지난 요청 삭제를 mutex 없이 해서, 수신과 겹치면
+            // 목록이 꼬일 수 있었다. 이제 목록을 읽고 바꾸는 부분은 모두 mutex 안에서 처리한다.
+            //
+            // 로그는 mutex를 놓은 뒤에 쓴다. G.WriteLog는 UI 스레드를 동기 호출(Dispatcher.Invoke)하는데,
+            // UI 타이머가 CellID를 읽으려고 같은 mutex를 기다리고 있으면 서로 기다리며 멈출 수 있기 때문이다.
+            // 처리 규칙(완성된 이미지 먼저 전송, 미완성은 맨 뒤로, 300초 지나면 삭제, 범위 밖 인덱스 폐기)은 기존과 같다.
             RequestData request = null;
+            string strLog = null;
+            bool bLogError = false;
 
-            if (m_listRequest.Count > 0)
+            if (!mutex.WaitOne(3000)) return null;
+            try
             {
+                if (m_listRequest.Count == 0) return null;
+
                 request = m_listRequest[0];
+                bool[] bCompl = G.IMAGEMANAGER.IsImageCompalte;
 
-                // Master가 보낸 이미지 인덱스는 외부 입력이므로 현재 카메라 대수와 맞는지 확인한다.
-                // (CamCount를 줄인 뒤 예전 인덱스가 들어오면 배열을 벗어난다)
-                if (G.IMAGEMANAGER.IsImageCompalte != null &&
-                    (request.ImageIndex < 0 || request.ImageIndex >= G.IMAGEMANAGER.IsImageCompalte.Length))
-                {
-                    G.WriteLog($"[Error] 요청 이미지 인덱스 범위 초과 : {request.ImageIndex} (카메라 {G.SYSTEM.CamCount}대) — 요청 폐기 (CELL:{request.CellId})", true);
-                    if (mutex.WaitOne(3000))
-                    {
-                        m_listRequest.RemoveAt(0);
-                        mutex.ReleaseMutex();
-                    }
-                    return null;
-                }
-
-                if (G.IMAGEMANAGER.IsImageCompalte != null)
-                {
-                    //! 완성된 이미지 먼저 전송 코드.  Taeroo-kgseon - 2024/08/02  13:49
-                    if (G.IMAGEMANAGER.IsImageCompalte[request.ImageIndex])
-                    {
-                        if (mutex.WaitOne(3000))
-                        {
-                            m_listRequest.RemoveAt(0);
-                            mutex.ReleaseMutex();
-                        }
-                        else
-                        {
-                            request = null;
-                        }
-                    }
-                    else // 앞선 데이터를 제거하고, 가장 뒤로 이동.
-                    {
-                        TimeSpan elapsedTime = DateTime.Now - request.Timestamp;
-
-                        if (elapsedTime.TotalSeconds > 300)
-                        {
-                            G.WriteLog($"Queue deleted due to timeout. (CELL:{request.CellId})");
-                            m_listRequest.RemoveAt(0);
-                        }
-                        else if (mutex.WaitOne(3000))
-                        {
-                            m_listRequest.RemoveAt(0);
-                            m_listRequest.Add(request);
-                            mutex.ReleaseMutex();
-                        }
-                        request = null;
-                    }
-
-                }
-                else
+                if (bCompl == null)
                 {
                     request = null;
                 }
+                // Master가 보낸 이미지 인덱스는 외부 입력이므로 현재 카메라 대수와 맞는지 확인한다.
+                // (CamCount를 줄인 뒤 예전 인덱스가 들어오면 배열을 벗어난다)
+                else if (request.ImageIndex < 0 || request.ImageIndex >= bCompl.Length)
+                {
+                    strLog = $"[Error] 요청 이미지 인덱스 범위 초과 : {request.ImageIndex} (카메라 {G.SYSTEM.CamCount}대) — 요청 폐기 (CELL:{request.CellId})";
+                    bLogError = true;
+                    m_listRequest.RemoveAt(0);
+                    request = null;
+                }
+                //! 완성된 이미지 먼저 전송 코드.  Taeroo-kgseon - 2024/08/02  13:49
+                else if (bCompl[request.ImageIndex])
+                {
+                    m_listRequest.RemoveAt(0);
+                }
+                else // 미완성: 300초가 지났으면 삭제, 아니면 맨 뒤로 보내 다음 요청부터 확인.
+                {
+                    m_listRequest.RemoveAt(0);
+                    if ((DateTime.Now - request.Timestamp).TotalSeconds > 300)
+                        strLog = $"Queue deleted due to timeout. (CELL:{request.CellId})";
+                    else
+                        m_listRequest.Add(request);
+                    request = null;
+                }
+            }
+            finally
+            {
+                mutex.ReleaseMutex();
             }
 
+            if (strLog != null) G.WriteLog(strLog, bLogError);
             return request;
         }
 
