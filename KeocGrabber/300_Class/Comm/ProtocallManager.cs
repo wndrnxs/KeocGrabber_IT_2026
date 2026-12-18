@@ -49,12 +49,18 @@ namespace KeocGrabber
 
         bool bIsConnected = false;
         public bool IsConnected { get { return bIsConnected; } set { bIsConnected = value; } }
+
+        // Javas 하트비트 응답을 마지막으로 받은 시각(상태 변화 로그용).
+        long m_lLastHeartbeatRecvTicks = 0;
+        // CHECK 수신부터 ACK 송신까지 이 시간을 넘으면 경고 로그를 남긴다.
+        const int CHECK_ACK_WARN_MS = 300;
         
         public void fn_Init(string ip, int port, ServerType type)
         {
             m_ServerType = type;
 
             comm.MsgAnalyzer = MessageAnalyzer;
+            comm.Name = type.ToString();
             comm.fn_Init(ip, port);
 
             bWorking = true;
@@ -92,7 +98,17 @@ namespace KeocGrabber
                     swHeartbeat.Reset();
                     swHeartbeat.Start();
                     // Connection State Update.
+                    bool bPrevConnected = bIsConnected;
                     bIsConnected = nHeartBeatRecvCounter < 3;
+                    // 연결 상태가 바뀔 때만 남긴다. 예전에는 화면 표시만 바뀌고 로그가 없어
+                    // 짧은 끊김(4.5~10초)은 흔적이 남지 않았다.
+                    if (bPrevConnected != bIsConnected)
+                    {
+                        long lLast = Interlocked.Read(ref m_lLastHeartbeatRecvTicks);
+                        string strLast = lLast == 0 ? "수신 기록 없음"
+                                       : $"마지막 수신 {(Stopwatch.GetTimestamp() - lLast) * 1000 / Stopwatch.Frequency}ms 전";
+                        G.WriteLog($"[COMM] {m_ServerType} 하트비트 {(bIsConnected ? "연결" : "끊김")} ({strLast})", !bIsConnected);
+                    }
                     if (comm != null) comm.IsConnected = bIsConnected;
                     // Heartbeat 보내기전 초기화.
                     nHeartBeatRecvCounter++;
@@ -152,6 +168,7 @@ namespace KeocGrabber
 
         public void RecvHeartBeat()
         {
+            Interlocked.Exchange(ref m_lLastHeartbeatRecvTicks, Stopwatch.GetTimestamp());
             nHeartBeatRecvCounter = 0;
         }
 
@@ -341,6 +358,11 @@ namespace KeocGrabber
                                 switch (listmsg[4])
                                 {
                                     case "CHECK":
+                                    {
+                                        // 촬상 준비(레시피 적용, 그래버 설정)를 마친 뒤 ACK를 보내므로,
+                                        // 준비가 오래 걸리면 Javas에는 ACK가 늦게 간다. 기준을 넘으면 경고로 남긴다.
+                                        Stopwatch swCheck = Stopwatch.StartNew();
+
                                         // recv msg
                                         if (this.CheckEqError()) break;
                                         
@@ -349,7 +371,12 @@ namespace KeocGrabber
 
                                         // send ack
                                         this.AckSend(rtnmsg);
+
+                                        swCheck.Stop();
+                                        if (swCheck.ElapsedMilliseconds >= CHECK_ACK_WARN_MS)
+                                            G.WriteLog($"[COMM][경고] {m_ServerType} CHECK 응답 지연 : 수신→ACK {swCheck.ElapsedMilliseconds}ms", true);
                                         break;
+                                    }
                                 }
                             }
                             break;
