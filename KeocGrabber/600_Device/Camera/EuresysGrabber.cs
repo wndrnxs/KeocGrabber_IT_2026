@@ -233,6 +233,9 @@ namespace KeocGrabber
                         m_nCurrentBufferHeight = nRawChunk;
                     }
                     catch (Exception ex) { G.WriteLog($"Euresys BufferHeight set fail: {ex.Message}", true); }
+
+                    // 버퍼를 만든 뒤 보드에 실제로 적용된 버퍼 높이를 읽어, 그 크기 단위로 촬상 줄 수를 맞춘다.
+                    fn_ApplySequenceLength();
                     lBuffer = swStage.ElapsedMilliseconds - lWait - lTrigger;
 
                     // 카메라가 이전(라이브뷰/직전 grab)에서 acquiring 상태로 남아 있으면
@@ -541,26 +544,56 @@ namespace KeocGrabber
                 // 곱하지 않고 논리 높이(m_nHeight) 그대로 둬야 raw 총량이 정확히 m_nHeight×2가
                 // 된다 — BufferHeight/ScanLength(Stream 레벨, raw 줄 수 기준)와는 성격이 다르다.
                 //
-                // 버퍼(청크)는 가득 차야만 프로그램으로 넘어온다. GrabHeight가 청크 높이의 배수가
-                // 아니면(예: 20000 = 1024×19 + 544) 마지막 청크가 덜 찬 채로 시퀀스가 끝나 영영
-                // 넘어오지 않고, 이미지가 완성되지 않는다. 그래서 보드가 찍는 줄 수만 청크 단위로
-                // 올림한다(20000 → 20480). 넘치는 줄은 ImageManager.AttachImage가 GrabHeight에서
-                // 잘라 버리므로 결과 이미지 크기는 그대로다. (Matrox가 버퍼 수를 올림으로 잡고
-                // 마지막 버퍼까지 채운 뒤 잘라 쓰는 것과 같은 방식)
-                long nChunk = (long)GRAB_CHUNK_HEIGHT;
-                long nSeqLength = ((long)m_nHeight + nChunk - 1) / nChunk * nChunk;
-                try
-                {
-                    _egrabber.Device.Set<long>("SequenceLength", nSeqLength);
-                    if (nSeqLength != m_nLastSeqLengthLog)
-                    {
-                        G.WriteLog($"Euresys[CAM{m_nCameraIndex + 1}] 촬상 줄 수 {nSeqLength} (GrabHeight {m_nHeight}, {GRAB_CHUNK_HEIGHT}줄 단위 올림, 이미지는 {m_nHeight}줄까지 사용)");
-                        m_nLastSeqLengthLog = nSeqLength;
-                    }
-                }
-                catch (Exception ex) { G.WriteLog($"Euresys SequenceLength set fail: {ex.Message}", true); }
+                // SequenceLength 값 자체는 버퍼를 만든 뒤 fn_ApplySequenceLength()에서 실제 버퍼 높이 기준으로 넣는다.
             }
             catch (Exception ex) { G.WriteLog($"Euresys Device sequence set fail: {ex.Message}", true); }
+        }
+
+        /// <summary>
+        /// 촬상 줄 수(SequenceLength)를 실제 스캔 버퍼 크기 단위로 올림해 설정한다.
+        ///
+        /// 버퍼(청크)는 가득 차야만 프로그램으로 넘어온다. GrabHeight가 버퍼 크기의 배수가 아니면
+        /// (예: 20000 = 1024×19 + 544) 마지막 버퍼가 덜 찬 채로 시퀀스가 끝나 영영 넘어오지 않고
+        /// 이미지가 완성되지 않는다. 그래서 보드가 찍는 줄 수만 버퍼 단위로 올림한다(20000 → 20480).
+        /// 넘치는 줄은 ImageManager.AttachImage가 GrabHeight에서 잘라 버리므로 결과 이미지 크기는 그대로다.
+        /// (Matrox가 버퍼 수를 올림으로 잡고 마지막 버퍼까지 채운 뒤 잘라 쓰는 것과 같은 방식)
+        ///
+        /// 버퍼 높이는 설정값이 아니라 보드에서 읽은 실제 값(Stream BufferHeight)을 쓴다.
+        /// 보드가 크기를 조정했거나 설정이 실패해도 항상 실제 버퍼에 맞고, 수신 처리(GrabThreadProc)가
+        /// 쓰는 버퍼 높이(m_nCurrentBufferHeight)도 같은 값으로 맞춘다.
+        /// BufferHeight는 원본 줄 수(듀얼 밴드면 M0+M1 2줄 = 이미지 1줄)이고 SequenceLength는 사이클 수
+        /// (사이클 1번 = 이미지 1줄)이므로, 원본 줄 수를 fn_RawFactor로 나눈 값이 단위가 된다.
+        /// </summary>
+        private void fn_ApplySequenceLength()
+        {
+            long nRawBuffer = 0;
+            try { nRawBuffer = (long)_egrabber.Stream.Get<ulong>("BufferHeight"); }
+            catch (Exception ex) { G.WriteLog($"Euresys[CAM{m_nCameraIndex + 1}] BufferHeight 읽기 실패 → 설정값 사용: {ex.Message}", true); }
+
+            if (nRawBuffer <= 0)
+                nRawBuffer = (long)GRAB_CHUNK_HEIGHT * fn_RawFactor;
+            else
+                m_nCurrentBufferHeight = (int)nRawBuffer;
+
+            long nUnit = nRawBuffer / fn_RawFactor;
+            if (nRawBuffer % fn_RawFactor != 0 || nUnit <= 0)
+            {
+                // 듀얼 밴드인데 버퍼가 홀수 줄이면 M0/M1 쌍이 버퍼 경계에서 갈라진다(정상이라면 생기지 않음).
+                G.WriteLog($"[경고] Euresys[CAM{m_nCameraIndex + 1}] 버퍼 높이 {nRawBuffer}가 밴드 수({fn_RawFactor})로 나누어떨어지지 않음", true);
+                if (nUnit <= 0) nUnit = 1;
+            }
+
+            long nSeqLength = ((long)m_nHeight + nUnit - 1) / nUnit * nUnit;
+            try
+            {
+                _egrabber.Device.Set<long>("SequenceLength", nSeqLength);
+                if (nSeqLength != m_nLastSeqLengthLog)
+                {
+                    G.WriteLog($"Euresys[CAM{m_nCameraIndex + 1}] 촬상 줄 수 {nSeqLength} (GrabHeight {m_nHeight}, 실제 버퍼 {nRawBuffer}줄 = 이미지 {nUnit}줄 단위로 올림, 이미지는 {m_nHeight}줄까지 사용)");
+                    m_nLastSeqLengthLog = nSeqLength;
+                }
+            }
+            catch (Exception ex) { G.WriteLog($"Euresys SequenceLength set fail: {ex.Message}", true); }
         }
 
         // --- 센서 트리거 지연 (Interface > IOToolbox > DelayTool) ---
