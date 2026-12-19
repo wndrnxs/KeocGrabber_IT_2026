@@ -52,8 +52,10 @@ namespace KeocGrabber
 
         // Javas 하트비트 응답을 마지막으로 받은 시각(상태 변화 로그용).
         long m_lLastHeartbeatRecvTicks = 0;
-        // CHECK 수신부터 ACK 송신까지 이 시간을 넘으면 경고 로그를 남긴다.
-        const int CHECK_ACK_WARN_MS = 300;
+        // CHECK 수신부터 ACK 송신까지 이 시간을 넘으면 메인 로그에 경고를 남긴다.
+        // 평상시 CHECK 응답이 0.5초 안팎이라 300ms로 두면 매번 빨간 줄이 찍혀, Javas 기준(1초)에 가까운 값으로 둔다.
+        // 모든 CHECK의 처리 시간은 통신 로그(Comm_yyyyMMdd.csv)에 따로 남는다.
+        const int CHECK_ACK_WARN_MS = 800;
         
         public void fn_Init(string ip, int port, ServerType type)
         {

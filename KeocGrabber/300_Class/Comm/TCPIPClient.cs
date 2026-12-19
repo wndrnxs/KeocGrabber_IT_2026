@@ -169,6 +169,13 @@ namespace KeocGrabber
                             m_strMsgBuff += strRecvMsg;
                         }
                         int idx = m_strMsgBuff.IndexOf('\0');
+                        // 버퍼 맨 앞이 구분자(\0)면(빈 메시지, 패딩) 지운다. 예전에는 idx == 0을 처리하지 않아
+                        // 이런 경우 뒤의 메시지가 영영 처리되지 않고 하트비트 시간 초과(10초) 재접속까지 멈췄다.
+                        if (idx == 0)
+                        {
+                            m_strMsgBuff = m_strMsgBuff.TrimStart('\0');
+                            idx = m_strMsgBuff.IndexOf('\0');
+                        }
                         if (idx > 0)
                         {
                             strMsg = m_strMsgBuff.Substring(0, idx);
@@ -249,22 +256,25 @@ namespace KeocGrabber
 
                 // 한 번에 하나씩만 송신(메시지 섞임 방지). 대기 시간까지 포함해 잰다.
                 Stopwatch swSend = Stopwatch.StartNew();
+                bool bSent = false;
                 lock (m_lockSend)
                 {
                     if (stream != null)
+                    {
                         stream.Write(buffer, 0, buffer.Length);
+                        bSent = true;
+                    }
                 }
                 swSend.Stop();
 
                 // 보낸 메시지는 모두 통신 로그 파일에 남긴다(Detail = 송신에 걸린 시간, 잠금 대기 포함).
                 // 연결 전(stream 없음)이라 실제로 나가지 않은 경우도 구분해 둔다.
-                bool bSent;
-                lock (m_lockSend) { bSent = stream != null; }
                 CommLog.Send(Name, strMsg, bSent ? $"{swSend.ElapsedMilliseconds}ms" : "미연결-송신안함");
                 if (swSend.ElapsedMilliseconds > 500)
                     fn_Event($"송신 지연 {swSend.ElapsedMilliseconds}ms : {strMsg.Trim('\0')}", true);
 
-                if (m_nSendFailCount > 0)
+                // 실제로 보낸 경우에만 복구로 본다(재접속 중이라 안 보낸 것을 복구로 착각하지 않도록).
+                if (bSent && m_nSendFailCount > 0)
                 {
                     strFailLog = $"송신 복구 (실패 {m_nSendFailCount}회 후)";
                     m_nSendFailCount = 0;

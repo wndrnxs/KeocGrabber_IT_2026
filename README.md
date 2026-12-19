@@ -266,7 +266,7 @@ IIN11 ──▶ LIN1 ──▶ DelayTool(DEL1) ──▶ StartOfSequenceTriggerS
   | `[COMM] MASTER1 하트비트 끊김 (마지막 수신 4600ms 전)` / `... 하트비트 연결` | Javas 하트비트 응답 상태가 바뀔 때만 기록 |
   | `[COMM] MASTER1 연결 끊김 : ...` / `접속 실패 (n회째)` / `재접속 성공` | 소켓 끊김·재접속(예전에는 로그 파일에 남지 않았음) |
   | `[COMM] MASTER1 송신 실패 (n회째) : ...` / `송신 복구` | 메시지 송신 실패(첫 회와 이후 1분마다) |
-  | `[COMM][경고] MASTER1 CHECK 응답 지연 : 수신→ACK 450ms` | CHECK를 받고 촬상 준비 후 ACK를 보내기까지 300ms 이상 걸린 경우 |
+  | `[COMM][경고] MASTER1 CHECK 응답 지연 : 수신→ACK 450ms` | CHECK를 받고 촬상 준비 후 ACK를 보내기까지 800ms 이상 걸린 경우(모든 CHECK의 시간은 통신 로그에) |
   | `[COMM] MASTER1 상대방이 연결을 닫음 (소켓 종료 감지)` | Javas 쪽에서 소켓을 닫음(연결당 한 번) |
   | `[COMM] MASTER1 하트비트 응답 간격 n ms` / `하트비트 송신 지연 n ms` | Javas 응답 간격 또는 우리 하트비트 송신 간격이 3초 초과 |
   | `[COMM] MASTER1 송신 지연 n ms : 메시지` / `메시지 처리 n ms : 메시지` | 송신이 0.5초, 받은 메시지 처리가 1초 넘게 걸림(CHECK 제외) |
