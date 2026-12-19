@@ -98,7 +98,7 @@ namespace KeocGrabber
                     // 하트비트 스레드가 막혀 우리 하트비트가 늦게 나갔는지(정상 약 1500ms).
                     long lSendGap = swHeartbeat.ElapsedMilliseconds;
                     if (lSendGap > 3000)
-                        G.WriteLog($"[COMM] {m_ServerType} 하트비트 송신 지연 {lSendGap}ms");
+                        fn_Event($"하트비트 송신 지연 {lSendGap}ms", true);
                     swHeartbeat.Reset();
                     swHeartbeat.Start();
                     // Connection State Update.
@@ -111,7 +111,7 @@ namespace KeocGrabber
                         long lLast = Interlocked.Read(ref m_lLastHeartbeatRecvTicks);
                         string strLast = lLast == 0 ? "수신 기록 없음"
                                        : $"마지막 수신 {(Stopwatch.GetTimestamp() - lLast) * 1000 / Stopwatch.Frequency}ms 전";
-                        G.WriteLog($"[COMM] {m_ServerType} 하트비트 {(bIsConnected ? "연결" : "끊김")} ({strLast})", !bIsConnected);
+                        fn_Event($"하트비트 {(bIsConnected ? "연결" : "끊김")} ({strLast})", true, !bIsConnected);
                     }
                     if (comm != null) comm.IsConnected = bIsConnected;
                     // Heartbeat 보내기전 초기화.
@@ -170,6 +170,13 @@ namespace KeocGrabber
             comm?.SendMessage(Encode(strMsg));
         }
 
+        // 통신 이벤트는 통신 로그 파일(Comm_yyyyMMdd.csv)에 남기고, 운영자가 봐야 하는 것은 메인 로그에도 남긴다.
+        private void fn_Event(string strMsg, bool bMainLog, bool bError = false)
+        {
+            CommLog.Event(m_ServerType.ToString(), strMsg);
+            if (bMainLog) G.WriteLog($"[COMM] {m_ServerType} {strMsg}", bError);
+        }
+
         public void RecvHeartBeat()
         {
             // Javas 응답 간격이 벌어졌는지("끊김" 판정(약 4.5초) 전의 짧은 지연도 기록).
@@ -177,7 +184,7 @@ namespace KeocGrabber
             long lPrev = Interlocked.Exchange(ref m_lLastHeartbeatRecvTicks, lNow);
             long lGapMs = lPrev == 0 ? 0 : (lNow - lPrev) * 1000 / Stopwatch.Frequency;
             if (lGapMs > 3000)
-                G.WriteLog($"[COMM] {m_ServerType} 하트비트 응답 간격 {lGapMs}ms");
+                fn_Event($"하트비트 응답 간격 {lGapMs}ms", true);
             nHeartBeatRecvCounter = 0;
         }
 
@@ -229,6 +236,7 @@ namespace KeocGrabber
             statrtn = Decode(strMsg, out rtnmsg);
             if (statrtn != COMM_STATUS.SUCCESS)
             {
+                CommLog.Event(m_ServerType.ToString(), $"Decode error : {statrtn}");
                 G.WriteLog($"Decode error : {statrtn}", true);
                 return false;
             }
@@ -248,11 +256,6 @@ namespace KeocGrabber
             try
             {
                 var listmsg = rtnmsg.Split('.');
-
-                // 통신 상세 로그(ImageGrabber.xml CommDetailLog=true일 때만).
-                // 하트비트는 양이 많아, ReceiveReady는 기존 "Recv Msg" 줄이 있어 제외.
-                if (G.SYSTEM.CommDetailLog && listmsg.Length >= 4 && listmsg[3] != "STATUS" && listmsg[3] != "ReceiveReady")
-                    G.WriteLog($"[RECV] {m_ServerType} {rtnmsg}");
 
                 if (listmsg.Length >= 4)
                 {
@@ -378,17 +381,26 @@ namespace KeocGrabber
                                         Stopwatch swCheck = Stopwatch.StartNew();
 
                                         // recv msg
-                                        if (this.CheckEqError()) break;
+                                        if (this.CheckEqError())
+                                        {
+                                            fn_Event("CHECK 거부 : 장비 에러로 ERROR 응답 (ACK 안 보냄)", false);
+                                            break;
+                                        }
+                                        long lErrChk = swCheck.ElapsedMilliseconds;
                                         
                                         // Grab Start.
                                         G.GrabStart(this.m_ServerType);
+                                        long lGrab = swCheck.ElapsedMilliseconds - lErrChk;
 
                                         // send ack
                                         this.AckSend(rtnmsg);
 
                                         swCheck.Stop();
+                                        // 매 CHECK마다 어디에 시간이 걸렸는지 통신 로그에 남긴다(Javas 응답 기준 1초 비교용).
+                                        CommLog.Event(m_ServerType.ToString(),
+                                            $"CHECK 처리 {swCheck.ElapsedMilliseconds}ms (상태확인 {lErrChk}, 촬상준비 {lGrab}, ACK송신 {swCheck.ElapsedMilliseconds - lErrChk - lGrab}) {G.LastGrabStartDetail}");
                                         if (swCheck.ElapsedMilliseconds >= CHECK_ACK_WARN_MS)
-                                            G.WriteLog($"[COMM][경고] {m_ServerType} CHECK 응답 지연 : 수신→ACK {swCheck.ElapsedMilliseconds}ms", true);
+                                            G.WriteLog($"[COMM][경고] {m_ServerType} CHECK 응답 지연 : 수신→ACK {swCheck.ElapsedMilliseconds}ms (촬상준비 {lGrab}ms) {G.LastGrabStartDetail}", true);
                                         break;
                                     }
                                 }

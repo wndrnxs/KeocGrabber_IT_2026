@@ -73,6 +73,8 @@ namespace KeocGrabber
         // 촬상 1회(패널 1장)를 로그에서 묶어 보기 위한 순번과 시작 시각.
         // "[GRAB] #n 촬상 시작" 이후의 "Grab Complate" 줄에 시작 후 경과 시간을 붙인다.
         static public int GrabSeq = 0;
+        // 마지막 촬상 준비(GrabStart)에서 단계별로 걸린 시간. CHECK 처리 시간 로그에 붙여 어디가 느린지 본다.
+        static public string LastGrabStartDetail = "";
         static private long s_lGrabStartTicks = 0;
         static public long fn_GrabElapsedMs()
         {
@@ -185,6 +187,8 @@ namespace KeocGrabber
             LOGGER.fn_Init(G.SYSTEM.LogPath);
             G.WriteLog($"Init Start.");
             GrabDiagLog.Start();
+            // Javas 통신 로그(Comm_yyyyMMdd.csv). 통신 초기화(COMM.fn_Init)보다 먼저 시작해야 첫 접속부터 남는다.
+            CommLog.Start();
 
             MSGPROC.fn_Init();
 
@@ -257,6 +261,16 @@ namespace KeocGrabber
 
             MSGPROC.fn_Final();
 
+            // 종료 시 조명 OFF. 예전에는 촬상 중일 때만 OFF 명령을 큐에 넣고 곧바로 포트를 닫아,
+            // 명령이 실제로 나가기 전에 포트가 닫혀 조명이 켜진 채 남았다.
+            // 상태와 상관없이 OFF를 넣고, 큐가 비고 마지막 명령이 나갈 때까지(최대 3초) 기다린 뒤 닫는다.
+            LIGHT.fn_LightOffAll();
+            Stopwatch swLight = Stopwatch.StartNew();
+            while (LIGHT.PendingCount > 0 && swLight.ElapsedMilliseconds < 3000) Thread.Sleep(20);
+            Thread.Sleep(Math.Max(0, G.SYSTEM.SerialDelay) + 100);   // 큐에서 꺼낸 마지막 명령의 송신 완료 대기
+            if (LIGHT.PendingCount > 0)
+                G.WriteLog($"[경고] 종료 시 조명 OFF 명령 {LIGHT.PendingCount}개를 보내지 못함", true);
+
             LIGHT.fn_Final();
 
             COMM.fn_Final();
@@ -281,6 +295,7 @@ namespace KeocGrabber
 
             G.WriteLog($"Final End.");
             GrabDiagLog.Stop();
+            CommLog.Stop();
             G.WriteLog($"Program End.");
             LOGGER.fn_Final();
         }
@@ -298,7 +313,9 @@ namespace KeocGrabber
             {
                 GrabDiagLog.MarkStart();
                 fn_MarkGrabStart("수동");
+                Stopwatch sw = Stopwatch.StartNew();
                 SetCurrRecipe();
+                long lRecipe = sw.ElapsedMilliseconds;
 
                 for (int i = 0; i < G.SYSTEM.CamCount; i++) {
                     IMAGEMANAGER.InitAttachCount(i);
@@ -312,14 +329,19 @@ namespace KeocGrabber
                     LIGHT.fn_LightOn(G.SYSTEM.CamCount + 2);
                     LIGHT.fn_LightOn(G.SYSTEM.CamCount + 3);
                 }
+                long lLight = sw.ElapsedMilliseconds - lRecipe;
 
                 GRABBER.fn_GrabStart();
+                LastGrabStartDetail = $"[레시피 {lRecipe}ms, 조명 {lLight}ms, 그래버 {sw.ElapsedMilliseconds - lRecipe - lLight}ms : {GRABBER.LastStartDetail}]";
+                CommLog.Event("MANUAL", $"수동 촬상 준비 {sw.ElapsedMilliseconds}ms {LastGrabStartDetail}");
                 GRABSTATE = EN_GRABSTATE.Grab;
             }
         }
 
         static public void GrabStart(ProtocallManager.ServerType type)
         {
+            // 아래에서 실제로 촬상을 시작하면 단계별 시간으로 바뀐다. 그대로 남으면 시작하지 않은 것.
+            LastGrabStartDetail = GRABSTATE == EN_GRABSTATE.Grab ? "[이전 촬상 진행 중이라 촬상 시작 안 함]" : "[촬상 시작 안 함]";
             if (GRABSTATE != EN_GRABSTATE.Grab)
             {
                 if (type == ProtocallManager.ServerType.MASTER1)
@@ -327,7 +349,9 @@ namespace KeocGrabber
                     // 진단 타임라인 기준 시각(START 처리 시작). 파일에는 줄을 쓰지 않는다(수신 로그는 기존 Recv Msg).
                     GrabDiagLog.MarkStart();
                     fn_MarkGrabStart("CHECK 수신");
+                    Stopwatch sw = Stopwatch.StartNew();
                     SetCurrRecipe();
+                    long lRecipe = sw.ElapsedMilliseconds;
 
                     for (int i = 0; i < G.SYSTEM.CamCount; i++)
                     {
@@ -342,7 +366,10 @@ namespace KeocGrabber
                         LIGHT.fn_LightOn(G.SYSTEM.CamCount + 2);
                         LIGHT.fn_LightOn(G.SYSTEM.CamCount + 3);
                     }
+                    long lLight = sw.ElapsedMilliseconds - lRecipe;
                     GRABBER.fn_GrabStart();
+                    // 단계별 시간: 레시피(노출/게인/조명값 적용), 조명 ON, 그래버(카메라별 세부는 GrabberManager).
+                    LastGrabStartDetail = $"[레시피 {lRecipe}ms, 조명 {lLight}ms, 그래버 {sw.ElapsedMilliseconds - lRecipe - lLight}ms : {GRABBER.LastStartDetail}]";
                     // 트리거 대기에 들어간 시점에 아직 장비로 안 나간 시리얼 명령 수(레시피 노출/게인, 조명).
                     // 0이 아니면 그 명령들이 스캔 도중에 장비에 도착한다(SERIAL_TX로 실제 시각 확인).
                     if (GrabDiagLog.On) GrabDiagLog.Write("SERIAL_PENDING", -1, $"CAM:{fn_DiagCamPending()} 조명:{LIGHT.PendingCount}");

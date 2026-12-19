@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Collections.Generic;
 using System.Threading;
 using Euresys.EGrabber;
@@ -157,9 +158,15 @@ namespace KeocGrabber
             catch (Exception ex) { G.WriteLog($"Euresys ScanLength set fail: {ex.Message}", true); }
         }
 
+        // 마지막 production 촬상 준비의 단계별 시간(로그용): 이전 스레드 정리 대기 / 트리거·카메라 설정 / 버퍼 할당 / 시작.
+        public string LastStartDetail { get; private set; } = "";
+
         public void fn_GrabStart(bool bSetup = false)
         {
             if (!m_bIsInit) return;
+            Stopwatch swStage = Stopwatch.StartNew();
+            long lWait = 0, lTrigger = 0, lBuffer = 0;
+            LastStartDetail = "";
 
             // 중복 grab 스레드 방지: 이전 스레드(Live/직전 grab)가 아직 살아있으면 확실히 종료시킨 뒤 시작한다.
             // 두 스레드가 같은 EGrabber에서 동시에 pop하면 "EGrabber is busy in another thread" 폭발.
@@ -176,10 +183,12 @@ namespace KeocGrabber
                 // 그래도 살아있으면 새 스레드를 띄우지 않는다(둘이 동시에 pop하는 상황을 원천 차단).
                 if (m_grabThread != null && m_grabThread.IsAlive)
                 {
+                    LastStartDetail = $"이전 스레드 종료 실패로 시작 취소, 대기 {swStage.ElapsedMilliseconds}";
                     G.WriteLog($"Euresys 이전 GrabThread 종료 실패 → grab 시작 취소 (IF:{m_nInterfaceIndex})", true);
                     return;
                 }
             }
+            lWait = swStage.ElapsedMilliseconds;
 
             try
             {
@@ -215,6 +224,7 @@ namespace KeocGrabber
                     // 들어와 ImageManager.AttachImage가 누적한다. DUAL_BAND_COMBINE이면
                     // raw로는 그 2배를 받아 GrabThreadProc에서 합쳐 내보낸다.
                     fn_SetExternalTrigger();
+                    lTrigger = swStage.ElapsedMilliseconds - lWait;
                     int nRawChunk = (int)GRAB_CHUNK_HEIGHT * fn_RawFactor;
                     try
                     {
@@ -223,6 +233,7 @@ namespace KeocGrabber
                         m_nCurrentBufferHeight = nRawChunk;
                     }
                     catch (Exception ex) { G.WriteLog($"Euresys BufferHeight set fail: {ex.Message}", true); }
+                    lBuffer = swStage.ElapsedMilliseconds - lWait - lTrigger;
 
                     // 카메라가 이전(라이브뷰/직전 grab)에서 acquiring 상태로 남아 있으면
                     // 중복 AcquisitionStart가 GENAPI_ERR로 실패하므로, 시작 전 idle 보장(idle이면 무해).
@@ -234,6 +245,7 @@ namespace KeocGrabber
                     // Start(.., controlRemoteDevice:false) → 카메라 arming 수동.
                     // arming 후 카메라는 보드 CIC의 라인트리거(LIN1 시퀀스)만 대기 → 신호 없으면 촬상 안 함.
                     fn_ExecuteRemote("AcquisitionStart");
+                    LastStartDetail = $"대기{lWait}/트리거{lTrigger}/버퍼{lBuffer}/시작{swStage.ElapsedMilliseconds - lWait - lTrigger - lBuffer}";
                 }
 
                 m_bIsGrabbing = true;

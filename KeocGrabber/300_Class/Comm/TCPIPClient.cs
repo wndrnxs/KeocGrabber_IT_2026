@@ -84,6 +84,14 @@ namespace KeocGrabber
             G.WriteLog($"TCP/IP Final.");
         }
         string m_strMsgBuff = "";
+
+        // 통신 이벤트는 통신 로그 파일(Comm_yyyyMMdd.csv)에 남기고, 운영자가 봐야 하는 것은 메인 로그에도 남긴다.
+        private void fn_Event(string strMsg, bool bMainLog, bool bError = false)
+        {
+            CommLog.Event(Name, strMsg);
+            if (bMainLog) G.WriteLog($"[COMM] {Name} {strMsg}", bError);
+        }
+
         private void SendAsClient()
         {
             int nReconnectTime = 0;
@@ -123,6 +131,7 @@ namespace KeocGrabber
                     int byteRead;
                     string strRecvMsg;
                     G.WriteLog($"{strIP}:{strPort} [{client.Client.LocalEndPoint}] Connected");
+                    fn_Event($"접속 {strIP}:{strPort} [{client.Client.LocalEndPoint}]" + (nConnectFail > 0 ? $" (접속 실패 {nConnectFail}회 후)" : ""), false);
                     if (nConnectFail > 0)
                         G.WriteLog($"[COMM] {Name} 재접속 성공 (접속 실패 {nConnectFail}회 후)");
                     nConnectFail = 0;
@@ -145,7 +154,7 @@ namespace KeocGrabber
                         // 하트비트 10초 초과로만 재접속한다. 동작은 바꾸지 않고 한 번만 기록한다.
                         if (!bRemoteClosedLogged && client.Client.Poll(0, SelectMode.SelectRead) && client.Client.Available == 0)
                         {
-                            G.WriteLog($"[COMM] {Name} 상대방이 연결을 닫음 (소켓 종료 감지)", true);
+                            fn_Event("상대방이 연결을 닫음 (소켓 종료 감지)", true, true);
                             bRemoteClosedLogged = true;
                         }
 
@@ -156,7 +165,6 @@ namespace KeocGrabber
                             int nChars = decoder.GetChars(message, 0, byteRead, chars, 0);
                             strRecvMsg = new string(chars, 0, nChars);
 
-                            //G.WriteLog($"_____Raw Recv Msg : {strRecvMsg.Replace("\n", "")}");
                             // Message Callback
                             m_strMsgBuff += strRecvMsg;
                         }
@@ -166,12 +174,15 @@ namespace KeocGrabber
                             strMsg = m_strMsgBuff.Substring(0, idx);
                             m_strMsgBuff = m_strMsgBuff.Substring(idx + 1);
 
+                            // 받은 메시지는 모두 통신 로그 파일에 남긴다(받은 시각 기준).
+                            CommLog.Recv(Name, strMsg);
+
                             // 메시지 처리(예: CHECK의 촬상 준비)가 길면 그동안 Javas 메시지를 읽지 못한다.
-                            // CHECK는 ProtocallManager가 따로 응답 지연을 기록하므로 여기서는 뺀다.
+                            // CHECK는 ProtocallManager가 단계별 시간을 따로 기록하므로 여기서는 뺀다.
                             Stopwatch swProc = Stopwatch.StartNew();
                             delMsgAnaly?.Invoke(strMsg);
                             if (swProc.ElapsedMilliseconds > 1000 && strMsg.IndexOf(".CHECK", StringComparison.Ordinal) < 0)
-                                G.WriteLog($"[COMM] {Name} 메시지 처리 {swProc.ElapsedMilliseconds}ms : {strMsg.Trim('\0')}");
+                                fn_Event($"메시지 처리 {swProc.ElapsedMilliseconds}ms : {strMsg.Trim('\0')}", true);
                         }
                         else
                         {
@@ -182,6 +193,7 @@ namespace KeocGrabber
                         if (nReconnectTime * SLEEP > TIMEOUT)
                         {
                             G.WriteLog($"Heart-Beat Time-Out.[{TIMEOUT} ms] Try Reconnection. ");
+                            CommLog.Event(Name, $"하트비트 {TIMEOUT}ms 초과 → 재접속 시도");
                             break;
                         }
                     }
@@ -193,9 +205,10 @@ namespace KeocGrabber
                     if (!bFinalize)
                     {
                         if (bWasConnected)
-                            G.WriteLog($"[COMM] {Name} 연결 끊김 : {e.Message}", true);
-                        else if (nConnectFail % 20 == 0)
-                            G.WriteLog($"[COMM] {Name} 접속 실패 ({nConnectFail + 1}회째) {strIP}:{strPort} : {e.Message}", true);
+                            fn_Event($"연결 끊김 : {e.Message}", true, true);
+                        else
+                            // 접속 실패는 통신 로그에는 매번, 메인 로그에는 첫 회와 이후 20회(약 1분)마다 남긴다.
+                            fn_Event($"접속 실패 ({nConnectFail + 1}회째) {strIP}:{strPort} : {e.Message}", nConnectFail % 20 == 0, true);
                         nConnectFail++;
                     }
                     bWasConnected = false;
@@ -228,7 +241,6 @@ namespace KeocGrabber
         public void SendMessage(string strMsg)
         {
             string strFailLog = null;
-            string strSendLog = null;
             try
             {
                 byte[] buffer = new byte[nMaxBufferCount];
@@ -244,33 +256,39 @@ namespace KeocGrabber
                 }
                 swSend.Stop();
 
-                // 하트비트는 1.5초마다라 상세 로그에서도 빼고, 송신이 오래 걸린 경우만 남긴다.
-                bool bHeartbeat = strMsg.IndexOf(".STATUS", StringComparison.Ordinal) >= 0;
+                // 보낸 메시지는 모두 통신 로그 파일에 남긴다(Detail = 송신에 걸린 시간, 잠금 대기 포함).
+                // 연결 전(stream 없음)이라 실제로 나가지 않은 경우도 구분해 둔다.
+                bool bSent;
+                lock (m_lockSend) { bSent = stream != null; }
+                CommLog.Send(Name, strMsg, bSent ? $"{swSend.ElapsedMilliseconds}ms" : "미연결-송신안함");
                 if (swSend.ElapsedMilliseconds > 500)
-                    strSendLog = $"[COMM] {Name} 송신 지연 {swSend.ElapsedMilliseconds}ms : {strMsg.Trim('\0')}";
-                else if (G.SYSTEM.CommDetailLog && !bHeartbeat)
-                    strSendLog = $"[SEND] {Name} {strMsg.Trim('\0')}";
+                    fn_Event($"송신 지연 {swSend.ElapsedMilliseconds}ms : {strMsg.Trim('\0')}", true);
 
                 if (m_nSendFailCount > 0)
                 {
-                    strFailLog = $"[COMM] {Name} 송신 복구 (실패 {m_nSendFailCount}회 후)";
+                    strFailLog = $"송신 복구 (실패 {m_nSendFailCount}회 후)";
                     m_nSendFailCount = 0;
                 }
             }
             catch (Exception ex)
             {
                 m_nSendFailCount++;
+                // 통신 로그에는 매번, 메인 로그에는 첫 실패와 이후 1분마다만 남긴다.
+                CommLog.Event(Name, $"송신 실패 ({m_nSendFailCount}회째) : {ex.Message} : {strMsg.Trim('\0')}");
                 if (m_nSendFailCount == 1 || (DateTime.Now - m_dtLastSendFailLog).TotalSeconds >= 60)
                 {
                     m_dtLastSendFailLog = DateTime.Now;
-                    strFailLog = $"[COMM] {Name} 송신 실패 ({m_nSendFailCount}회째) : {ex.Message}";
+                    strFailLog = $"송신 실패 ({m_nSendFailCount}회째) : {ex.Message}";
                 }
             }
 
             // 로그는 송신 잠금 밖에서 쓴다(G.WriteLog가 UI 스레드를 동기 호출하므로, 잠금 안에서 쓰면
             // UI 스레드가 송신을 기다리는 경우 서로 기다리며 멈출 수 있다).
-            if (strSendLog != null) G.WriteLog(strSendLog);
-            if (strFailLog != null) G.WriteLog(strFailLog, strFailLog.Contains("실패"));
+            if (strFailLog != null)
+            {
+                if (strFailLog.StartsWith("송신 복구")) fn_Event(strFailLog, true);
+                else G.WriteLog($"[COMM] {Name} {strFailLog}", true);
+            }
         }
     }
 }

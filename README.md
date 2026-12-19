@@ -270,9 +270,23 @@ IIN11 ──▶ LIN1 ──▶ DelayTool(DEL1) ──▶ StartOfSequenceTriggerS
   | `[COMM] MASTER1 상대방이 연결을 닫음 (소켓 종료 감지)` | Javas 쪽에서 소켓을 닫음(연결당 한 번) |
   | `[COMM] MASTER1 하트비트 응답 간격 n ms` / `하트비트 송신 지연 n ms` | Javas 응답 간격 또는 우리 하트비트 송신 간격이 3초 초과 |
   | `[COMM] MASTER1 송신 지연 n ms : 메시지` / `메시지 처리 n ms : 메시지` | 송신이 0.5초, 받은 메시지 처리가 1초 넘게 걸림(CHECK 제외) |
-  | `[RECV] ...` / `[SEND] ...` | **`CommDetailLog=true`일 때만**. 하트비트를 뺀 송수신 메시지 전부(ReceiveReady 수신은 기존 `Recv Msg` 줄) |
 
   `[ProcREQ]` 줄 끝의 `요청 후 n ms`는 ReceiveReady를 받고 ImgReady를 보내기까지 걸린 시간입니다.
+
+- **통신 로그 파일 `LOG/yyyy/MM/dd/Comm_yyyyMMdd.csv`** (항상 기록)
+
+  | 열 | 내용 |
+  |---|---|
+  | `Time` | 받은/보낸 시각(ms) |
+  | `Server` | `MASTER1`/`MASTER2`(수동 촬상은 `MANUAL`) |
+  | `Dir` | `RECV`(받음), `SEND`(보냄), `EVENT`(접속·끊김·지연·CHECK 처리 시간) |
+  | `Detail` | `SEND`는 송신에 걸린 시간(잠금 대기 포함). 연결 전이라 못 보낸 경우 `미연결-송신안함` |
+  | `Message` | 메시지 원문(STX/ETX 등 제어문자 제거) |
+
+  - 매 CHECK마다 `EVENT`로 `CHECK 처리 n ms (상태확인, 촬상준비, ACK송신) [레시피, 조명, 그래버 : CAMn n ms(대기/트리거/버퍼/시작)]`가 남아, Javas 응답 지연이 어느 단계에서 생겼는지 바로 볼 수 있습니다.
+  - 기록은 메모리 큐에 넣기만 하고 파일 쓰기는 백그라운드 스레드가 하므로, 통신·촬상 스레드는 디스크를 기다리지 않습니다.
+  - 양: 하트비트(송신+응답 1.5초마다)를 포함해 하루 약 10MB. `ImageGrabber.xml`의 `CommLogHeartbeat=false`면 하트비트 줄만 빠집니다.
+  - 보관: `MaintenanceDays`(기본 30일)가 지난 `Comm_*.csv`, `GrabDiag_*.csv`는 하루 한 번 자동 삭제됩니다. 메인 로그는 기존 동작 그대로입니다(날짜 폴더 안의 메인 로그는 현재 코드로는 자동 삭제되지 않으므로 필요하면 수동 정리).
 
   같은 설정이 매번 반복되던 줄(`라인레이트 목표`, `노출시간 제한`)은 값이 바뀔 때만 남고, GiGA 채널별 전송 속도·이미지 저장 Push/Pop·2캠 구성의 `Vit All ch Light OFF` 줄은 없앴습니다.
 - **촬상에 영향을 주지 않습니다.** 그랩 콜백·시리얼 스레드에서는 메모리 큐에 넣기만 하고(1건 약 1µs), 파일 기록은 낮은 우선순위 백그라운드 스레드가 200ms마다 합니다(`300_Class/GrabDiagLog.cs`). 파일을 열 수 없으면(예: 엑셀이 파일을 잠금) 다음 주기에 다시 시도하고, 큐가 5만 건을 넘으면 기록을 버리고 `LOG_DROPPED`로 개수만 남깁니다. Setup 라이브뷰 프레임은 기록하지 않습니다.

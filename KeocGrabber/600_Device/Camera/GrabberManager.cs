@@ -365,15 +365,24 @@ namespace KeocGrabber
         // 항상 이 값으로 순회한다. (요청 대수 > 발견 대수인 구성 대비)
         private int GrabberCount { get { return m_bIsEuresys ? m_listEuresys.Count : m_listMatrox.Count; } }
 
+        // 마지막 fn_GrabStart()에서 카메라별로 걸린 시간(로그용). 예: "CAM1 412ms(대기0/트리거300/버퍼100/시작12)"
+        public string LastStartDetail { get; private set; } = "";
+
         public void fn_GrabStart()
         {
             m_bGrabSetup = false;
+            StringBuilder sb = new StringBuilder();
             for (int i = 0; i < GrabberCount; i++)
             {
+                Stopwatch sw = Stopwatch.StartNew();
                 if (i < m_nBufferCounter.Length) m_nBufferCounter[i] = 0;
                 if (m_bIsEuresys) m_listEuresys[i].fn_GrabStart();
                 else m_listMatrox[i].fn_GrabStart();
+                if (sb.Length > 0) sb.Append(", ");
+                sb.Append($"CAM{i + 1} {sw.ElapsedMilliseconds}ms");
+                if (m_bIsEuresys) sb.Append($"({m_listEuresys[i].LastStartDetail})");
             }
+            LastStartDetail = sb.ToString();
         }
 
         public void fn_GrabStop()
