@@ -127,7 +127,12 @@ namespace KeocGrabber
 
         public void fn_WriteLog(string strMsg, bool bError)
         {
-            Dispatcher.Invoke(DispatcherPriority.Normal, new Action(delegate () {
+            // 화면 로그 목록에는 기다리지 않고 넣어만 둔다(BeginInvoke).
+            // G.WriteLog는 lock(_obj)를 잡은 채 이 함수를 부르는데, 예전처럼 Invoke로 UI 스레드를 기다리면
+            //  - UI 스레드가 같은 순간 G.WriteLog를 호출해 lock(_obj)를 기다리면 서로 기다리며 프로그램이 멈추고,
+            //  - UI가 잠깐 바쁘기만 해도 로그를 쓰는 통신/하트비트/촬상 스레드가 그만큼 멈춘다.
+            // 파일 로그(LOGGER)는 이와 무관하게 즉시 큐에 들어가며, 화면 표시 순서도 그대로 유지된다.
+            Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(delegate () {
                 TextBlock tb = new TextBlock();
                 tb.Text = strMsg;
 
