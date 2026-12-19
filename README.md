@@ -267,6 +267,12 @@ IIN11 ──▶ LIN1 ──▶ DelayTool(DEL1) ──▶ StartOfSequenceTriggerS
   | `[COMM] MASTER1 연결 끊김 : ...` / `접속 실패 (n회째)` / `재접속 성공` | 소켓 끊김·재접속(예전에는 로그 파일에 남지 않았음) |
   | `[COMM] MASTER1 송신 실패 (n회째) : ...` / `송신 복구` | 메시지 송신 실패(첫 회와 이후 1분마다) |
   | `[COMM][경고] MASTER1 CHECK 응답 지연 : 수신→ACK 450ms` | CHECK를 받고 촬상 준비 후 ACK를 보내기까지 300ms 이상 걸린 경우 |
+  | `[COMM] MASTER1 상대방이 연결을 닫음 (소켓 종료 감지)` | Javas 쪽에서 소켓을 닫음(연결당 한 번) |
+  | `[COMM] MASTER1 하트비트 응답 간격 n ms` / `하트비트 송신 지연 n ms` | Javas 응답 간격 또는 우리 하트비트 송신 간격이 3초 초과 |
+  | `[COMM] MASTER1 송신 지연 n ms : 메시지` / `메시지 처리 n ms : 메시지` | 송신이 0.5초, 받은 메시지 처리가 1초 넘게 걸림(CHECK 제외) |
+  | `[RECV] ...` / `[SEND] ...` | **`CommDetailLog=true`일 때만**. 하트비트를 뺀 송수신 메시지 전부(ReceiveReady 수신은 기존 `Recv Msg` 줄) |
+
+  `[ProcREQ]` 줄 끝의 `요청 후 n ms`는 ReceiveReady를 받고 ImgReady를 보내기까지 걸린 시간입니다.
 
   같은 설정이 매번 반복되던 줄(`라인레이트 목표`, `노출시간 제한`)은 값이 바뀔 때만 남고, GiGA 채널별 전송 속도·이미지 저장 Push/Pop·2캠 구성의 `Vit All ch Light OFF` 줄은 없앴습니다.
 - **촬상에 영향을 주지 않습니다.** 그랩 콜백·시리얼 스레드에서는 메모리 큐에 넣기만 하고(1건 약 1µs), 파일 기록은 낮은 우선순위 백그라운드 스레드가 200ms마다 합니다(`300_Class/GrabDiagLog.cs`). 파일을 열 수 없으면(예: 엑셀이 파일을 잠금) 다음 주기에 다시 시도하고, 큐가 5만 건을 넘으면 기록을 버리고 `LOG_DROPPED`로 개수만 남깁니다. Setup 라이브뷰 프레임은 기록하지 않습니다.

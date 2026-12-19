@@ -95,6 +95,10 @@ namespace KeocGrabber
                 Thread.Sleep(THREAD_INTERVAL);
                 if (swHeartbeat.ElapsedMilliseconds >= HEARTBEATSEND_INTERVAL)
                 {
+                    // 하트비트 스레드가 막혀 우리 하트비트가 늦게 나갔는지(정상 약 1500ms).
+                    long lSendGap = swHeartbeat.ElapsedMilliseconds;
+                    if (lSendGap > 3000)
+                        G.WriteLog($"[COMM] {m_ServerType} 하트비트 송신 지연 {lSendGap}ms");
                     swHeartbeat.Reset();
                     swHeartbeat.Start();
                     // Connection State Update.
@@ -168,7 +172,12 @@ namespace KeocGrabber
 
         public void RecvHeartBeat()
         {
-            Interlocked.Exchange(ref m_lLastHeartbeatRecvTicks, Stopwatch.GetTimestamp());
+            // Javas 응답 간격이 벌어졌는지("끊김" 판정(약 4.5초) 전의 짧은 지연도 기록).
+            long lNow = Stopwatch.GetTimestamp();
+            long lPrev = Interlocked.Exchange(ref m_lLastHeartbeatRecvTicks, lNow);
+            long lGapMs = lPrev == 0 ? 0 : (lNow - lPrev) * 1000 / Stopwatch.Frequency;
+            if (lGapMs > 3000)
+                G.WriteLog($"[COMM] {m_ServerType} 하트비트 응답 간격 {lGapMs}ms");
             nHeartBeatRecvCounter = 0;
         }
 
@@ -239,6 +248,11 @@ namespace KeocGrabber
             try
             {
                 var listmsg = rtnmsg.Split('.');
+
+                // 통신 상세 로그(ImageGrabber.xml CommDetailLog=true일 때만).
+                // 하트비트는 양이 많아, ReceiveReady는 기존 "Recv Msg" 줄이 있어 제외.
+                if (G.SYSTEM.CommDetailLog && listmsg.Length >= 4 && listmsg[3] != "STATUS" && listmsg[3] != "ReceiveReady")
+                    G.WriteLog($"[RECV] {m_ServerType} {rtnmsg}");
 
                 if (listmsg.Length >= 4)
                 {

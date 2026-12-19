@@ -307,7 +307,7 @@ namespace KeocGrabber
                 strMsg += $"| {nodes[i]} ";
             }
             // 보낸 크기와 전송 결과/시간을 같은 줄에 남긴다(요청 대기 시간은 요청 수신 시각과 이 줄의 시각 차이).
-            strMsg += $"| {width}x{height} | {strSend}";
+            strMsg += $"| {width}x{height} | {strSend} | 요청 후 {(DateTime.Now - req.Timestamp).TotalMilliseconds:F0}ms";
             G.WriteLog(strMsg);
         }
 

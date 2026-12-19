@@ -86,6 +86,11 @@ namespace KeocGrabber
 
         // 촬상 타임라인 진단 로그(GrabDiagLog). 문제가 생기면 false로 끄면 된다(재빌드 불필요).
         bool grabDiagEnable = true;
+
+        // Javas 통신 상세 로그. true면 하트비트(STATUS)를 뺀 송수신 메시지를 모두 [RECV]/[SEND]로 남긴다.
+        // 양이 많아 통신 문제를 재현할 때만 켠다(재빌드 불필요, ImageGrabber.xml에서 변경).
+        // 이상 상황 로그(하트비트 간격, 송신 지연, 처리 지연, 상대방 연결 종료)는 이 값과 상관없이 항상 남는다.
+        bool commDetailLog = false;
         
         int serialDelay = 100;
         // Device Count
@@ -242,6 +247,7 @@ namespace KeocGrabber
         public bool LocalSave { get { return localSave; } set { localSave = value; } }
 
         public bool GrabDiagEnable { get { return grabDiagEnable; } set { grabDiagEnable = value; } }
+        public bool CommDetailLog { get { return commDetailLog; } set { commDetailLog = value; } }
 
     }
 }

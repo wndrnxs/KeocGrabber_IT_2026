@@ -6,6 +6,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -132,11 +133,20 @@ namespace KeocGrabber
 
                     nReconnectTime = 0;
                     m_strMsgBuff = "";
+                    bool bRemoteClosedLogged = false;
                     while (bSend)
                     {
                         if (!IsConnected)
                         {
                             nReconnectTime++;
+                        }
+
+                        // 상대방(Javas)이 연결을 닫았는지. 이 루프는 원래 상대방 종료를 감지하지 못하고
+                        // 하트비트 10초 초과로만 재접속한다. 동작은 바꾸지 않고 한 번만 기록한다.
+                        if (!bRemoteClosedLogged && client.Client.Poll(0, SelectMode.SelectRead) && client.Client.Available == 0)
+                        {
+                            G.WriteLog($"[COMM] {Name} 상대방이 연결을 닫음 (소켓 종료 감지)", true);
+                            bRemoteClosedLogged = true;
                         }
 
                         if (stream.DataAvailable)
@@ -156,7 +166,12 @@ namespace KeocGrabber
                             strMsg = m_strMsgBuff.Substring(0, idx);
                             m_strMsgBuff = m_strMsgBuff.Substring(idx + 1);
 
+                            // 메시지 처리(예: CHECK의 촬상 준비)가 길면 그동안 Javas 메시지를 읽지 못한다.
+                            // CHECK는 ProtocallManager가 따로 응답 지연을 기록하므로 여기서는 뺀다.
+                            Stopwatch swProc = Stopwatch.StartNew();
                             delMsgAnaly?.Invoke(strMsg);
+                            if (swProc.ElapsedMilliseconds > 1000 && strMsg.IndexOf(".CHECK", StringComparison.Ordinal) < 0)
+                                G.WriteLog($"[COMM] {Name} 메시지 처리 {swProc.ElapsedMilliseconds}ms : {strMsg.Trim('\0')}");
                         }
                         else
                         {
@@ -213,18 +228,28 @@ namespace KeocGrabber
         public void SendMessage(string strMsg)
         {
             string strFailLog = null;
+            string strSendLog = null;
             try
             {
                 byte[] buffer = new byte[nMaxBufferCount];
                 byte[] msg = Encoding.Unicode.GetBytes(strMsg);
                 Array.Copy(msg, buffer, msg.Length);
 
-                // 한 번에 하나씩만 송신(메시지 섞임 방지).
+                // 한 번에 하나씩만 송신(메시지 섞임 방지). 대기 시간까지 포함해 잰다.
+                Stopwatch swSend = Stopwatch.StartNew();
                 lock (m_lockSend)
                 {
                     if (stream != null)
                         stream.Write(buffer, 0, buffer.Length);
                 }
+                swSend.Stop();
+
+                // 하트비트는 1.5초마다라 상세 로그에서도 빼고, 송신이 오래 걸린 경우만 남긴다.
+                bool bHeartbeat = strMsg.IndexOf(".STATUS", StringComparison.Ordinal) >= 0;
+                if (swSend.ElapsedMilliseconds > 500)
+                    strSendLog = $"[COMM] {Name} 송신 지연 {swSend.ElapsedMilliseconds}ms : {strMsg.Trim('\0')}";
+                else if (G.SYSTEM.CommDetailLog && !bHeartbeat)
+                    strSendLog = $"[SEND] {Name} {strMsg.Trim('\0')}";
 
                 if (m_nSendFailCount > 0)
                 {
@@ -244,6 +269,7 @@ namespace KeocGrabber
 
             // 로그는 송신 잠금 밖에서 쓴다(G.WriteLog가 UI 스레드를 동기 호출하므로, 잠금 안에서 쓰면
             // UI 스레드가 송신을 기다리는 경우 서로 기다리며 멈출 수 있다).
+            if (strSendLog != null) G.WriteLog(strSendLog);
             if (strFailLog != null) G.WriteLog(strFailLog, strFailLog.Contains("실패"));
         }
     }
