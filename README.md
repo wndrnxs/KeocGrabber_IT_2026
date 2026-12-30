@@ -273,11 +273,25 @@ IIN11 ──▶ LIN1 ──▶ DelayTool(DEL1) ──▶ StartOfSequenceTriggerS
 
   `[ProcREQ]` 줄 끝의 `요청 후 n ms`는 ReceiveReady를 받고 ImgReady를 보내기까지 걸린 시간입니다.
 
+- **로그 파일 종류** (모두 `LOG/yyyy/MM/dd/`)
+
+  | 파일 | 내용 |
+  |---|---|
+  | `Trace.csv` | 메인 로그 대부분(촬상, 센서, 조명, 레시피, Javas 메시지 처리, `[GRAB]`, `[ProcREQ]`). **에러 줄은 들어가지 않음** |
+  | `Error.csv` | 빨간 줄(에러·경고) 전부. 줄 끝에 남긴 클래스·함수 이름 |
+  | `Communication.csv` | 소켓 담당(`TCPIPClient`)이 남긴 줄: 접속, 재접속, 하트비트 시간 초과, 소켓 관련 `[COMM]` |
+  | `GiGABoard.csv` | GiGA 보드 초기화, 링크, 전송 에러 |
+  | `Comm_yyyyMMdd.csv` | Javas와 주고받은 메시지 전부와 통신 이벤트, CHECK 처리 시간(아래) |
+  | `GrabDiag_yyyyMMdd.csv` | 촬상 타임라인(버퍼 도착, 센서 펄스, 이미지 행 위치) |
+
+  메인 로그 4종(Trace/Error/Communication/GiGABoard)은 화면 로그와 같은 내용을 **남긴 클래스에 따라 나눠** 저장한 것입니다. 각 줄은 `시각, ms, Cell ID, 내용` 순서입니다(ms 칸은 엑셀에서 밀리초를 보기 위한 칸).
+
 - **통신 로그 파일 `LOG/yyyy/MM/dd/Comm_yyyyMMdd.csv`** (항상 기록)
 
   | 열 | 내용 |
   |---|---|
   | `Time` | 받은/보낸 시각(ms) |
+  | `ms` | 밀리초만 따로 한 칸(엑셀은 `Time` 칸의 ms를 숨김) |
   | `Server` | `MASTER1`/`MASTER2`(수동 촬상은 `MANUAL`) |
   | `Dir` | `RECV`(받음), `SEND`(보냄), `EVENT`(접속·끊김·지연·CHECK 처리 시간) |
   | `Detail` | `SEND`는 송신에 걸린 시간(잠금 대기 포함). 연결 전이라 못 보낸 경우 `미연결-송신안함` |

@@ -109,7 +109,7 @@ namespace KeocGrabber
             bool bNew = !File.Exists(strPath);
             var fs = new FileStream(strPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
             var swNew = new StreamWriter(fs, new UTF8Encoding(true));
-            if (bNew) swNew.WriteLine("Time,FromStart(ms),Event,Cam,Detail");
+            if (bNew) swNew.WriteLine("Time,ms,FromStart(ms),Event,Cam,Detail");
             strOpenPath = strPath;
             return swNew;
         }
@@ -139,7 +139,8 @@ namespace KeocGrabber
                         ? ((it.Ticks - it.StartTicks) * 1000.0 / Stopwatch.Frequency).ToString("F3")
                         : "";
                     string strMsg = (it.Msg ?? "").Replace(",", ";").Replace("\r", " ").Replace("\n", " ");
-                    sw.WriteLine($"{t:yyyy-MM-dd HH:mm:ss.ffffff},{strRel},{it.Evt},{(it.Cam < 0 ? "" : "CAM" + (it.Cam + 1))},{strMsg}");
+                    // 엑셀이 시각 칸의 소수점 아래를 숨기므로 ms(소수 3자리 = us)를 따로 한 칸 더 남긴다.
+                    sw.WriteLine($"{t:yyyy-MM-dd HH:mm:ss.ffffff},{t.Millisecond}.{(t.Ticks / 10) % 1000:D3},{strRel},{it.Evt},{(it.Cam < 0 ? "" : "CAM" + (it.Cam + 1))},{strMsg}");
 
                     s_que.TryDequeue(out it);
                     Interlocked.Decrement(ref s_nQueued);
@@ -150,7 +151,7 @@ namespace KeocGrabber
                     DateTime now = DateTime.Now;
                     sw = fn_GetWriter(now, sw, ref strOpenPath);
                     int nDropped = Interlocked.Exchange(ref s_nDropped, 0);
-                    sw.WriteLine($"{now:yyyy-MM-dd HH:mm:ss.ffffff},,LOG_DROPPED,,{nDropped}건 기록 못 함 (큐 가득 참)");
+                    sw.WriteLine($"{now:yyyy-MM-dd HH:mm:ss.ffffff},{now.Millisecond},,LOG_DROPPED,,{nDropped}건 기록 못 함 (큐 가득 참)");
                 }
             }
             catch { /* 진단 로그 실패가 촬상에 영향을 주면 안 된다. 남은 항목은 다음 주기에 다시 시도 */ }

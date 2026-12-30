@@ -88,6 +88,10 @@ namespace KeocGrabber
                 strName = $"{fn_GetFileName(declaringtype)}.{G.SYSTEM.LogExt}";
 
 
+            // 시각 칸(yyyy-MM-dd HH:mm:ss.fff) 뒤에 밀리초만 따로 한 칸 더 넣는다.
+            // 파일에는 원래 ms까지 기록되지만, 엑셀로 열면 시각 칸을 날짜/시간으로 바꾸면서 ms를 숨겨 보이지 않았다.
+            strMsg = fn_InsertMsColumn(strMsg);
+
             Directory.CreateDirectory(strPath);
             try
             {
@@ -110,6 +114,14 @@ namespace KeocGrabber
                 Console.WriteLine(ex.Message);
             }
         }
+        private static string fn_InsertMsColumn(string strMsg)
+        {
+            // "2026-12-30 10:00:00.123,..." → "2026-12-30 10:00:00.123,123,..."
+            if (strMsg != null && strMsg.Length > 24 && strMsg[19] == '.' && strMsg[23] == ',')
+                return strMsg.Insert(23, "," + strMsg.Substring(20, 3));
+            return strMsg;
+        }
+
         // G, ImageManager
         private string fn_GetFileName(string declaringtype)
         {

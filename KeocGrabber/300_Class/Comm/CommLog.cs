@@ -134,7 +134,7 @@ namespace KeocGrabber
             bool bNew = !File.Exists(strPath);
             var fs = new FileStream(strPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
             var swNew = new StreamWriter(fs, new UTF8Encoding(true));
-            if (bNew) swNew.WriteLine("Time,Server,Dir,Detail,Message");
+            if (bNew) swNew.WriteLine("Time,ms,Server,Dir,Detail,Message");
             strOpenPath = strPath;
             return swNew;
         }
@@ -161,7 +161,8 @@ namespace KeocGrabber
                 while (s_que.TryPeek(out it))
                 {
                     sw = fn_GetWriter(it.Time, sw, ref strOpenPath);
-                    sw.WriteLine($"{it.Time:yyyy-MM-dd HH:mm:ss.fff},{it.Server},{it.Dir},{fn_Csv(it.Detail)},{fn_Csv(it.Msg)}");
+                    // 엑셀이 시각 칸의 ms를 숨기므로 ms를 따로 한 칸 더 남긴다.
+                    sw.WriteLine($"{it.Time:yyyy-MM-dd HH:mm:ss.fff},{it.Time:fff},{it.Server},{it.Dir},{fn_Csv(it.Detail)},{fn_Csv(it.Msg)}");
                     s_que.TryDequeue(out it);
                     Interlocked.Decrement(ref s_nQueued);
                 }
@@ -170,7 +171,7 @@ namespace KeocGrabber
                     DateTime now = DateTime.Now;
                     sw = fn_GetWriter(now, sw, ref strOpenPath);
                     int nDropped = Interlocked.Exchange(ref s_nDropped, 0);
-                    sw.WriteLine($"{now:yyyy-MM-dd HH:mm:ss.fff},,LOG_DROPPED,,\"{nDropped}건 기록 못 함 (큐 가득 참)\"");
+                    sw.WriteLine($"{now:yyyy-MM-dd HH:mm:ss.fff},{now:fff},,LOG_DROPPED,,\"{nDropped}건 기록 못 함 (큐 가득 참)\"");
                 }
             }
             catch { /* 로그 실패가 통신에 영향을 주면 안 된다. 남은 항목은 다음 주기에 다시 시도 */ }
