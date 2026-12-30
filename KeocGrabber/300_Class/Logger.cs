@@ -130,7 +130,9 @@ namespace KeocGrabber
             switch(declaringtype)
             {
                 case "GiGABoard"        : strFileName = "GiGABoard"; break;
-                case "TCPIPClient"      : strFileName = "Communication"; break;
+                // TCPIPClient 줄은 Trace.csv로 보낸다. Communication.csv는 통신 로그(CommLog: 모든 송수신 메시지와
+                // 통신 이벤트) 전용 파일이 됐고, TCPIPClient의 접속/끊김 등도 그쪽에 이벤트로 함께 남는다.
+                case "TCPIPClient"      : strFileName = "Trace"; break;
                 case "GrabberManager"   :
                 case "LightManager"     :
                 case "VieworksCamera"   :

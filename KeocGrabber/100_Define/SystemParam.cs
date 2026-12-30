@@ -87,7 +87,7 @@ namespace KeocGrabber
         // 촬상 타임라인 진단 로그(GrabDiagLog). 문제가 생기면 false로 끄면 된다(재빌드 불필요).
         bool grabDiagEnable = true;
 
-        // Javas 통신 로그(LOG/yyyy/MM/dd/Comm_yyyyMMdd.csv)에 하트비트(STATUS 송신/응답)도 남길지.
+        // Javas 통신 로그(LOG/yyyy/MM/dd/Communication.csv)에 하트비트(STATUS 송신/응답)도 남길지.
         // 하트비트 포함 시 하루 약 10MB. 끊김 분석에는 하트비트 간격이 중요해 기본 true.
         // 다른 메시지와 통신 이벤트는 이 값과 상관없이 항상 남는다.
         bool commLogHeartbeat = true;

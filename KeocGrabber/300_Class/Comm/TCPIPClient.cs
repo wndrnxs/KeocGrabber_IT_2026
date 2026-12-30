@@ -85,7 +85,7 @@ namespace KeocGrabber
         }
         string m_strMsgBuff = "";
 
-        // 통신 이벤트는 통신 로그 파일(Comm_yyyyMMdd.csv)에 남기고, 운영자가 봐야 하는 것은 메인 로그에도 남긴다.
+        // 통신 이벤트는 통신 로그 파일(Communication.csv)에 남기고, 운영자가 봐야 하는 것은 메인 로그에도 남긴다.
         private void fn_Event(string strMsg, bool bMainLog, bool bError = false)
         {
             CommLog.Event(Name, strMsg);

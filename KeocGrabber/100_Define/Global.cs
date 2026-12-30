@@ -187,7 +187,7 @@ namespace KeocGrabber
             LOGGER.fn_Init(G.SYSTEM.LogPath);
             G.WriteLog($"Init Start.");
             GrabDiagLog.Start();
-            // Javas 통신 로그(Comm_yyyyMMdd.csv). 통신 초기화(COMM.fn_Init)보다 먼저 시작해야 첫 접속부터 남는다.
+            // Javas 통신 로그(Communication.csv). 통신 초기화(COMM.fn_Init)보다 먼저 시작해야 첫 접속부터 남는다.
             CommLog.Start();
 
             MSGPROC.fn_Init();

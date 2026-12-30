@@ -15,8 +15,8 @@ using System.Threading;
 namespace KeocGrabber
 {
     /// <summary>
-    /// Javas 통신 로그. 주고받은 메시지와 통신 이벤트(접속/끊김/지연)를 별도 파일
-    /// LOG/yyyy/MM/dd/Comm_yyyyMMdd.csv에 남긴다.
+    /// Javas 통신 로그. 주고받은 메시지와 통신 이벤트(접속/끊김/지연)를
+    /// LOG/yyyy/MM/dd/Communication.csv에 남긴다(예전 Comm_yyyyMMdd.csv와 기존 Communication.csv를 합친 파일).
     ///
     /// 호출 측은 메모리 큐에 넣기만 하고(잠금·UI·디스크를 기다리지 않음) 파일 기록은 백그라운드 스레드가 한다.
     /// 그래서 송신 잠금 안이나 하트비트 스레드에서 불러도 통신이 멈추지 않는다.
@@ -24,7 +24,7 @@ namespace KeocGrabber
     ///
     /// 양: 하트비트(송신+응답)가 1.5초마다 2줄 → 하루 약 11만 줄, 약 10MB.
     /// ImageGrabber.xml의 CommLogHeartbeat=false로 하트비트 줄만 뺄 수 있다.
-    /// 보관: MaintenanceDays(기본 30일)가 지난 Comm_*.csv는 자동 삭제.
+    /// 보관: MaintenanceDays(기본 30일)가 지난 날짜 폴더의 Communication.csv는 자동 삭제.
     /// </summary>
     static class CommLog
     {
@@ -39,7 +39,7 @@ namespace KeocGrabber
 
         const int MAX_QUEUE = 50000;
         const int FLUSH_INTERVAL_MS = 200;
-        const string FILE_PREFIX = "Comm_";
+        const string FILE_NAME = "Communication.csv";
 
         static readonly ConcurrentQueue<Item> s_que = new ConcurrentQueue<Item>();
         static int s_nQueued = 0;
@@ -114,7 +114,9 @@ namespace KeocGrabber
                 if ((DateTime.Now - s_dtLastCleanup).TotalHours >= 24)
                 {
                     s_dtLastCleanup = DateTime.Now;
-                    LogFileRetention.fn_DeleteOld(FILE_PREFIX, ".csv");
+                    LogFileRetention.fn_DeleteOldInDateFolder(FILE_NAME);
+                    // 예전 버전이 만든 파일(통합 전 이름)도 같은 기준으로 정리한다.
+                    LogFileRetention.fn_DeleteOld("Comm_", ".csv");
                     LogFileRetention.fn_DeleteOld("GrabDiag_", ".csv");
                 }
             }
@@ -127,16 +129,42 @@ namespace KeocGrabber
 
         static StreamWriter fn_GetWriter(DateTime t, StreamWriter sw, ref string strOpenPath)
         {
-            string strPath = Path.Combine(G.SYSTEM.LogPath, $"{t:yyyy}", $"{t:MM}", $"{t:dd}", $"{FILE_PREFIX}{t:yyyyMMdd}.csv");
+            string strPath = Path.Combine(G.SYSTEM.LogPath, $"{t:yyyy}", $"{t:MM}", $"{t:dd}", FILE_NAME);
             if (sw != null && strPath == strOpenPath) return sw;
             sw?.Dispose();
             Directory.CreateDirectory(Path.GetDirectoryName(strPath));
-            bool bNew = !File.Exists(strPath);
+            // 머리글 확인은 파일(날짜)마다 한 번만 한다(매 기록마다 파일을 읽지 않도록).
+            // 예전 형식(메인 로그 형식)의 Communication.csv가 이미 있는 날에는 머리글이 없으므로 한 번 넣는다.
+            bool bNeedHeader = false;
+            if (strPath != s_strHeaderCheckedPath)
+            {
+                bNeedHeader = !File.Exists(strPath) || !fn_HasHeader(strPath);
+                s_strHeaderCheckedPath = strPath;
+            }
             var fs = new FileStream(strPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
             var swNew = new StreamWriter(fs, new UTF8Encoding(true));
-            if (bNew) swNew.WriteLine("Time,ms,Server,Dir,Detail,Message");
+            if (bNeedHeader) swNew.WriteLine(HEADER);
             strOpenPath = strPath;
             return swNew;
+        }
+
+        const string HEADER = "Time,ms,Server,Dir,Detail,Message";
+        static string s_strHeaderCheckedPath = null;
+
+        static bool fn_HasHeader(string strPath)
+        {
+            try
+            {
+                using (var fs = new FileStream(strPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var sr = new StreamReader(fs, Encoding.UTF8, true))
+                {
+                    string strLine;
+                    while ((strLine = sr.ReadLine()) != null)
+                        if (strLine == HEADER) return true;
+                }
+            }
+            catch { }
+            return false;
         }
 
         static string fn_Csv(string s)
@@ -188,6 +216,33 @@ namespace KeocGrabber
     /// </summary>
     static class LogFileRetention
     {
+        /// <summary>LOG/yyyy/MM/dd/파일이름 중 폴더 날짜가 MaintenanceDays를 지난 것을 지운다(날짜 폴더 안의 그 이름만).</summary>
+        public static void fn_DeleteOldInDateFolder(string strFileName)
+        {
+            try
+            {
+                int nDays = G.SYSTEM.MaintenanceDays;
+                if (nDays <= 0) return;
+                string strRoot = G.SYSTEM.LogPath;
+                if (!Directory.Exists(strRoot)) return;
+
+                DateTime dtLimit = DateTime.Today.AddDays(-nDays);
+                foreach (string strFile in Directory.EnumerateFiles(strRoot, strFileName, SearchOption.AllDirectories))
+                {
+                    DirectoryInfo dd = Directory.GetParent(strFile);
+                    DirectoryInfo mm = dd?.Parent;
+                    DirectoryInfo yy = mm?.Parent;
+                    if (yy == null) continue;
+                    DateTime dt;
+                    if (!DateTime.TryParseExact($"{yy.Name}{mm.Name}{dd.Name}", "yyyyMMdd",
+                                                CultureInfo.InvariantCulture, DateTimeStyles.None, out dt)) continue;
+                    if (dt >= dtLimit) continue;
+                    try { File.Delete(strFile); } catch { }
+                }
+            }
+            catch { }
+        }
+
         public static void fn_DeleteOld(string strPrefix, string strExt)
         {
             try

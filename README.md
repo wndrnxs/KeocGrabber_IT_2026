@@ -277,16 +277,15 @@ IIN11 ──▶ LIN1 ──▶ DelayTool(DEL1) ──▶ StartOfSequenceTriggerS
 
   | 파일 | 내용 |
   |---|---|
-  | `Trace.csv` | 메인 로그 대부분(촬상, 센서, 조명, 레시피, Javas 메시지 처리, `[GRAB]`, `[ProcREQ]`). **에러 줄은 들어가지 않음** |
+  | `Trace.csv` | 메인 로그 대부분(촬상, 센서, 조명, 레시피, Javas 메시지 처리, 소켓 접속/끊김, `[GRAB]`, `[ProcREQ]`) + **촬상 타임라인 `[DIAG]` 줄**(아래 표, 화면에는 안 나옴). **에러 줄은 들어가지 않음** |
   | `Error.csv` | 빨간 줄(에러·경고) 전부. 줄 끝에 남긴 클래스·함수 이름 |
-  | `Communication.csv` | 소켓 담당(`TCPIPClient`)이 남긴 줄: 접속, 재접속, 하트비트 시간 초과, 소켓 관련 `[COMM]` |
+  | `Communication.csv` | **Javas와 주고받은 메시지 전부와 통신 이벤트, CHECK 처리 시간**(아래) |
   | `GiGABoard.csv` | GiGA 보드 초기화, 링크, 전송 에러 |
-  | `Comm_yyyyMMdd.csv` | Javas와 주고받은 메시지 전부와 통신 이벤트, CHECK 처리 시간(아래) |
-  | `GrabDiag_yyyyMMdd.csv` | 촬상 타임라인(버퍼 도착, 센서 펄스, 이미지 행 위치) |
 
-  메인 로그 4종(Trace/Error/Communication/GiGABoard)은 화면 로그와 같은 내용을 **남긴 클래스에 따라 나눠** 저장한 것입니다. 각 줄은 `시각, ms, Cell ID, 내용` 순서입니다(ms 칸은 엑셀에서 밀리초를 보기 위한 칸).
+  `Trace.csv`·`Error.csv`·`GiGABoard.csv`는 화면 로그와 같은 내용을 남긴 클래스에 따라 나눠 저장한 것이며, 각 줄은 `시각, ms, Cell ID, 내용` 순서입니다(ms 칸은 엑셀에서 밀리초를 보기 위한 칸).
+  예전 버전의 `Comm_yyyyMMdd.csv`는 `Communication.csv`로, `GrabDiag_yyyyMMdd.csv`는 `Trace.csv`의 `[DIAG]` 줄로 합쳐졌습니다. `[DIAG]` 줄은 최대 0.2초 늦게 파일에 들어가므로 `Trace.csv`는 시각 칸으로 정렬해서 봅니다.
 
-- **통신 로그 파일 `LOG/yyyy/MM/dd/Comm_yyyyMMdd.csv`** (항상 기록)
+- **통신 로그 파일 `LOG/yyyy/MM/dd/Communication.csv`** (항상 기록)
 
   | 열 | 내용 |
   |---|---|
@@ -300,7 +299,7 @@ IIN11 ──▶ LIN1 ──▶ DelayTool(DEL1) ──▶ StartOfSequenceTriggerS
   - 매 CHECK마다 `EVENT`로 `CHECK 처리 n ms (상태확인, 촬상준비, ACK송신) [레시피, 조명, 그래버 : CAMn n ms(대기/트리거/버퍼/시작)]`가 남아, Javas 응답 지연이 어느 단계에서 생겼는지 바로 볼 수 있습니다.
   - 기록은 메모리 큐에 넣기만 하고 파일 쓰기는 백그라운드 스레드가 하므로, 통신·촬상 스레드는 디스크를 기다리지 않습니다.
   - 양: 하트비트(송신+응답 1.5초마다)를 포함해 하루 약 10MB. `ImageGrabber.xml`의 `CommLogHeartbeat=false`면 하트비트 줄만 빠집니다.
-  - 보관: `MaintenanceDays`(기본 30일)가 지난 `Comm_*.csv`, `GrabDiag_*.csv`는 하루 한 번 자동 삭제됩니다. 메인 로그는 기존 동작 그대로입니다(날짜 폴더 안의 메인 로그는 현재 코드로는 자동 삭제되지 않으므로 필요하면 수동 정리).
+  - 보관: `MaintenanceDays`(기본 30일)가 지난 날짜 폴더의 `Communication.csv`(그리고 예전 버전의 `Comm_*.csv`, `GrabDiag_*.csv`)는 하루 한 번 자동 삭제됩니다. 메인 로그는 기존 동작 그대로입니다(날짜 폴더 안의 메인 로그는 현재 코드로는 자동 삭제되지 않으므로 필요하면 수동 정리).
 
   같은 설정이 매번 반복되던 줄(`라인레이트 목표`, `노출시간 제한`)은 값이 바뀔 때만 남고, GiGA 채널별 전송 속도·이미지 저장 Push/Pop·2캠 구성의 `Vit All ch Light OFF` 줄은 없앴습니다.
 - **촬상에 영향을 주지 않습니다.** 그랩 콜백·시리얼 스레드에서는 메모리 큐에 넣기만 하고(1건 약 1µs), 파일 기록은 낮은 우선순위 백그라운드 스레드가 200ms마다 합니다(`300_Class/GrabDiagLog.cs`). 파일을 열 수 없으면(예: 엑셀이 파일을 잠금) 다음 주기에 다시 시도하고, 큐가 5만 건을 넘으면 기록을 버리고 `LOG_DROPPED`로 개수만 남깁니다. Setup 라이브뷰 프레임은 기록하지 않습니다.
@@ -325,9 +324,9 @@ IIN11 ──▶ LIN1 ──▶ DelayTool(DEL1) ──▶ StartOfSequenceTriggerS
 | 첫프레임시시리얼대기 | 첫 프레임 도착 때 카메라 시리얼 큐에 남은 명령 수 | (참고값) 0이 아니면 노출/게인 명령이 스캔 도중 도착 |
 | 프레임시작훅 | 보드가 프레임 스캔을 시작한 횟수 | 받은 프레임 수와 다름. 계속 `0`이면 보드가 `M_GRAB_FRAME_START`를 지원하지 않는 것 |
 
-### 타임라인 CSV (`LOG/yyyy/MM/dd/GrabDiag_yyyyMMdd.csv`)
+### 촬상 타임라인 (`Trace.csv`의 `[DIAG]` 줄)
 
-컬럼: `Time`(µs) · `FromStart(ms)`(그 촬상의 START 처리 시작 기준 경과) · `Event` · `Cam` · `Detail`
+형식: `시각, ms, (빈 칸), [DIAG] Event CAMn (+FromStart ms) Detail` — FromStart는 그 촬상의 START(CHECK) 처리 시작 기준 경과 시간
 
 | Event | 시점 | 기록 위치 |
 |---|---|---|

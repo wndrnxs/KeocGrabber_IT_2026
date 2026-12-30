@@ -15,8 +15,10 @@ namespace KeocGrabber
 {
     /// <summary>
     /// 촬상 타임라인 진단 로그. 그랩 콜백처럼 시간에 민감한 곳에서는 Write로 메모리 큐에 넣기만 하고,
-    /// 파일 기록은 백그라운드 스레드가 별도 CSV(LOG/yyyy/MM/dd/GrabDiag_yyyyMMdd.csv)로 한다.
+    /// 백그라운드 스레드가 모아서 메인 로그 파일(Trace.csv)로 넘긴다. 줄은 "[DIAG] 이벤트 CAMn (+CHECK후 ms) 내용" 형식이다.
+    /// (예전에는 별도 GrabDiag_yyyyMMdd.csv였으나 로그 파일이 많아 Trace.csv로 합쳤다. 화면 로그에는 나오지 않는다.)
     /// 호출 측은 디스크 I/O, UI, 파일 잠금을 기다리지 않는다. 큐가 가득 차면 기록을 버리고(촬상 우선) 개수만 남긴다.
+    /// 시각은 사건이 일어난 순간 값이 남지만, 파일에는 최대 FLUSH_INTERVAL_MS 늦게 들어가므로 Trace.csv는 시각 칸으로 정렬해서 본다.
     /// 기존 메인 로그에 이미 남는 사건(메시지 수신, Grab Start/Stop/Complate, 안전 타이머 등)은 여기에 다시 쓰지 않는다.
     /// </summary>
     static class GrabDiagLog
@@ -99,21 +101,6 @@ namespace KeocGrabber
             }
         }
 
-        // Logger와 같은 날짜 폴더 구조. 날짜가 바뀌면 파일도 바뀐다.
-        static StreamWriter fn_GetWriter(DateTime t, StreamWriter sw, ref string strOpenPath)
-        {
-            string strPath = Path.Combine(G.SYSTEM.LogPath, $"{t:yyyy}", $"{t:MM}", $"{t:dd}", $"GrabDiag_{t:yyyyMMdd}.csv");
-            if (sw != null && strPath == strOpenPath) return sw;
-            sw?.Dispose();
-            Directory.CreateDirectory(Path.GetDirectoryName(strPath));
-            bool bNew = !File.Exists(strPath);
-            var fs = new FileStream(strPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
-            var swNew = new StreamWriter(fs, new UTF8Encoding(true));
-            if (bNew) swNew.WriteLine("Time,ms,FromStart(ms),Event,Cam,Detail");
-            strOpenPath = strPath;
-            return swNew;
-        }
-
         static void Flush()
         {
             lock (s_lockFlush) fn_FlushCore();
@@ -122,43 +109,31 @@ namespace KeocGrabber
         static void fn_FlushCore()
         {
             if (s_que.IsEmpty && Volatile.Read(ref s_nDropped) == 0) return;
-            StreamWriter sw = null;
-            string strOpenPath = null;
+            Logger logger = G.LOGGER;
+            if (logger == null) return;
             try
             {
                 Item it;
-                // 쓰기에 성공한 뒤에 큐에서 뺀다 → 파일을 열 수 없을 때(예: 엑셀이 파일을 잠금) 다음 주기에 다시 시도
-                while (s_que.TryPeek(out it))
+                while (s_que.TryDequeue(out it))
                 {
+                    Interlocked.Decrement(ref s_nQueued);
                     DateTime t = s_baseTime.AddTicks((long)((it.Ticks - s_baseTicks) * (TimeSpan.TicksPerSecond / (double)Stopwatch.Frequency)));
 
-                    // Logger와 같은 날짜 폴더 구조. 날짜가 바뀌면 파일도 바뀐다.
-                    sw = fn_GetWriter(t, sw, ref strOpenPath);
-
                     string strRel = it.StartTicks != 0 && it.Ticks >= it.StartTicks
-                        ? ((it.Ticks - it.StartTicks) * 1000.0 / Stopwatch.Frequency).ToString("F3")
+                        ? $" (+{((it.Ticks - it.StartTicks) * 1000.0 / Stopwatch.Frequency):F3}ms)"
                         : "";
+                    string strCam = it.Cam < 0 ? "" : " CAM" + (it.Cam + 1);
                     string strMsg = (it.Msg ?? "").Replace(",", ";").Replace("\r", " ").Replace("\n", " ");
-                    // 엑셀이 시각 칸의 소수점 아래를 숨기므로 ms(소수 3자리 = us)를 따로 한 칸 더 남긴다.
-                    sw.WriteLine($"{t:yyyy-MM-dd HH:mm:ss.ffffff},{t.Millisecond}.{(t.Ticks / 10) % 1000:D3},{strRel},{it.Evt},{(it.Cam < 0 ? "" : "CAM" + (it.Cam + 1))},{strMsg}");
-
-                    s_que.TryDequeue(out it);
-                    Interlocked.Decrement(ref s_nQueued);
+                    // 메인 로그와 같은 칸 구성(시각, Cell ID, 내용). Logger가 시각 뒤에 ms 칸을 넣는다.
+                    logger.fn_PushMsg($"{t:yyyy-MM-dd HH:mm:ss.fff},,[DIAG] {it.Evt}{strCam}{strRel} {strMsg}", "G", "GrabDiag", false);
                 }
-                // 버린 개수는 파일 쓰기가 성공한 뒤에 가져온다(잠금으로 실패한 주기에 개수가 사라지지 않도록)
                 if (Volatile.Read(ref s_nDropped) > 0)
                 {
-                    DateTime now = DateTime.Now;
-                    sw = fn_GetWriter(now, sw, ref strOpenPath);
                     int nDropped = Interlocked.Exchange(ref s_nDropped, 0);
-                    sw.WriteLine($"{now:yyyy-MM-dd HH:mm:ss.ffffff},{now.Millisecond},,LOG_DROPPED,,{nDropped}건 기록 못 함 (큐 가득 참)");
+                    logger.fn_PushMsg($"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff},,[DIAG] LOG_DROPPED {nDropped}건 기록 못 함 (큐 가득 참)", "G", "GrabDiag", false);
                 }
             }
-            catch { /* 진단 로그 실패가 촬상에 영향을 주면 안 된다. 남은 항목은 다음 주기에 다시 시도 */ }
-            finally
-            {
-                try { sw?.Dispose(); } catch { }
-            }
+            catch { /* 진단 로그 실패가 촬상에 영향을 주면 안 된다 */ }
         }
     }
 }
